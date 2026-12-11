@@ -9,6 +9,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playRequestRef = useRef(0);
   const previewStarted = useRef(false);
+  const previewCompletion = useRef<(() => void) | undefined>(undefined);
   const [release, setRelease] = useState<MusicRelease | null>(null);
   const [status, setStatus] = useState<AudioStatus>("idle");
   const [currentTime, setCurrentTime] = useState(0);
@@ -23,6 +24,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     const onDuration = () =>
       setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
     const onEnded = () => {
+      previewCompletion.current?.();
+      previewCompletion.current = undefined;
       previewStarted.current = false;
       setStatus("paused");
     };
@@ -57,18 +60,14 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       audio.src = next.previewUrl;
       audio.currentTime = 0;
       previewStarted.current = false;
+      previewCompletion.current = undefined;
       setCurrentTime(0);
       setDuration(0);
     }
     setRelease(next);
     setError(null);
     setStatus("loading");
-    const placement =
-      location.pathname === "/"
-        ? "home"
-        : location.pathname.startsWith("/music/")
-          ? "release_page"
-          : undefined;
+    const pathname = location.pathname;
     const language = document.documentElement.lang;
     try {
       await audio.play();
@@ -76,11 +75,11 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       setStatus("playing");
       if (!previewStarted.current) {
         previewStarted.current = true;
-        analytics.track("MusicPreviewStarted", {
-          release_slug: next.slug,
-          ...(placement && { placement }),
+        previewCompletion.current = analytics.previewStarted(
+          next,
+          pathname,
           language,
-        });
+        );
       }
     } catch {
       if (request === playRequestRef.current) {

@@ -1,4 +1,5 @@
 import {
+  analyticsEvent,
   captureFan,
   createCheckout,
   checkoutStatus,
@@ -39,6 +40,101 @@ async function rejects(fn: () => Promise<unknown>, message: string) {
   }
   throw new Error("expected rejection");
 }
+
+Deno.test(
+  "Landing page ingestion accepts consented catalog events and stores only bounded data",
+  async () => {
+    const originalFetch = globalThis.fetch;
+    const writes: Record<string, unknown>[] = [];
+    const fields = {
+      consent: true,
+      event: "streaming_click",
+      eventId: crypto.randomUUID(),
+      sessionId: crypto.randomUUID(),
+      releaseId: "cafe",
+      platform: "spotify",
+      email: "fixture@example.test",
+      attribution: {
+        utm_source: "instagram",
+        utm_medium: "paid_social",
+        utm_campaign: "cafe_winter",
+        utm_content: "120239877873440025",
+        utm_id: "120239877873440024",
+        utm_term: "617-555-0100",
+        referrer: "https://example.test/with?token=secret",
+      },
+    };
+    const ingest = endpoint(analyticsEvent);
+    const request = (body: object, source = "http://localhost:5173") =>
+      new Request("http://localhost:54321/functions/v1/analytics-event", {
+        method: "POST",
+        headers: { Origin: source, "X-Forwarded-For": "192.0.2.5" },
+        body: JSON.stringify(body),
+      });
+    let permit = true;
+    try {
+      globalThis.fetch = async (input, init) => {
+        const url = new URL(String(input));
+        assert(url.host === "localhost:54321");
+        if (url.pathname === "/rest/v1/rpc/check_rate")
+          return Response.json(permit);
+        assert(url.pathname === "/rest/v1/landing_page_events");
+        assert(url.searchParams.get("on_conflict") === "event_id");
+        assert(
+          new Headers(init?.headers)
+            .get("prefer")
+            ?.includes("resolution=ignore-duplicates"),
+        );
+        writes.push(JSON.parse(String(init?.body)));
+        return new Response(null, { status: 201 });
+      };
+      assert(
+        (await ingest(request(fields, "https://preview.example.test")))
+          .status === 403,
+      );
+      for (const invalid of [
+        { consent: false },
+        { event: "PageView" },
+        { releaseId: "invalid-release" },
+        { platform: "not-a-platform" },
+        { sessionId: "invalid-id" },
+      ]) {
+        assert(
+          (await ingest(request({ ...fields, ...invalid }))).status === 400,
+        );
+      }
+      permit = false;
+      assert((await ingest(request(fields))).status === 429);
+      assert(writes.length === 0);
+      permit = true;
+      const accepted = await ingest(request(fields));
+      assert(accepted.status === 200 && (await accepted.json()).data.accepted);
+      const expected = {
+        artist_id: "jona-ferreira",
+        event_id: fields.eventId,
+        session_id: fields.sessionId,
+        release_id: "cafe",
+        event_type: "streaming_click",
+        platform: "spotify",
+        utm_source: "instagram",
+        utm_medium: "paid_social",
+        utm_campaign: "cafe_winter",
+        utm_content: "120239877873440025",
+        utm_id: "120239877873440024",
+      };
+      assert(
+        Object.keys(writes[0]).length === Object.keys(expected).length &&
+          Object.entries(expected).every(
+            ([key, value]) => writes[0][key] === value,
+          ),
+        "The accepted event included unexpected or unvalidated analytics data",
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  },
+);
+
 Deno.test(
   "La Cultura signs both objects for its captured request and preserves legacy reward links",
   async () => {

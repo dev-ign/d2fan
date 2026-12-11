@@ -1,125 +1,265 @@
-import type { AnalyticsEvent } from "../../supabase/shared/contracts";
 import { runtime } from "../config/runtime";
+import { releases } from "../data/content";
+import type { MusicRelease } from "../domain/types";
+import type { LandingPagePlatform } from "../../supabase/shared/landing-pages";
 import { api } from "./api";
-type Pixel = ((...args: unknown[]) => void) & {
-  queue: unknown[][];
-  loaded: boolean;
-  version: string;
-  callMethod?: (...args: unknown[]) => void;
-};
-declare global {
-  interface Window {
-    fbq?: Pixel;
-    _fbq?: Pixel;
-  }
-}
+import {
+  landingAnalytics,
+  landingConsentKey,
+  type LandingAction,
+} from "./landingAnalytics";
+import { metaPixel, type MetaEvent } from "./metaPixel";
+
+const metaConsentKey = "jona:measurement";
+const contextsKey = "jona:measurementContexts";
 let consent = false;
-try {
-  consent = localStorage.getItem("jona:measurement") === "yes";
-} catch {
-  /* Tracking stays opt-in. */
-}
-function pixel() {
-  if (!runtime.pixelId || !/^\d+$/.test(runtime.pixelId)) return;
-  if (!window.fbq) {
-    const queue: unknown[][] = [];
-    const fbq = Object.assign(
-      (...args: unknown[]) => {
-        if (fbq.callMethod) fbq.callMethod(...args);
-        else queue.push(args);
-      },
-      { queue, loaded: true, version: "2.0" },
-    ) as Pixel;
-    window.fbq = fbq;
-    window._fbq = fbq;
-    const script = document.createElement("script");
-    script.src = "https://connect.facebook.net/en_US/fbevents.js";
-    script.async = true;
-    document.head.append(script);
-    fbq("set", "autoConfig", false, runtime.pixelId);
-    fbq("consent", "grant");
-    fbq("init", runtime.pixelId);
-  }
-  return window.fbq;
-}
 let contexts: string[] = [];
 try {
-  contexts = JSON.parse(
-    sessionStorage.getItem("jona:measurementContexts") ?? "[]",
-  );
+  consent = localStorage.getItem(metaConsentKey) === "yes";
+  contexts = JSON.parse(sessionStorage.getItem(contextsKey) ?? "[]");
 } catch {
-  /* Optional storage. */
+  // Tracking stays opt-in when storage is blocked.
 }
+
+type Page = {
+  path: string;
+  safe: boolean;
+  release?: MusicRelease;
+  language: string;
+  clickId?: string;
+  metaView: boolean;
+  metaReleaseView: boolean;
+  firstPartyView: boolean;
+};
+let page: Page | undefined;
+
+const safeHash = (hash: string) =>
+  !hash || /^#(?:music|release-signup|top|vault|stay-close)$/.test(hash);
+const pathKey = (path: string) => path.replace(/\/+$/, "") || "/";
+const publicPath = (path: string) =>
+  path === "/" ||
+  path === "/privacy" ||
+  releases.some(({ slug }) => path === `/music/${slug}`);
+
+function activePage() {
+  if (
+    page?.safe &&
+    page.path === pathKey(location.pathname) &&
+    safeHash(location.hash)
+  )
+    return page;
+}
+
+function replaceQuery(search: string) {
+  try {
+    history.replaceState(
+      history.state,
+      "",
+      location.pathname + search + location.hash,
+    );
+  } catch {
+    // Browsers may limit history changes. The tracking gate checks the actual URL.
+  }
+}
+
+function exposeClickId(current: Page) {
+  if (!current.clickId) return;
+  const search = `?${new URLSearchParams({ fbclid: current.clickId })}`;
+  if (!location.search) replaceQuery(search);
+}
+
+function revokeMeta() {
+  metaPixel.revoke();
+  if (page?.clickId && location.search === `?fbclid=${page.clickId}`)
+    replaceQuery("");
+  if (page) page.clickId = undefined;
+}
+
+function safeMetaQuery() {
+  return (
+    !location.search ||
+    (Boolean(page?.clickId) && location.search === `?fbclid=${page?.clickId}`)
+  );
+}
+
+function releaseDetails(release: MusicRelease) {
+  return {
+    content_ids: [release.id],
+    content_name: release.title,
+    content_category: "music_release",
+    landing_page_id: release.id,
+    release_slug: release.slug,
+  };
+}
+
+function trackPageViews() {
+  const current = activePage();
+  if (!current) {
+    metaPixel.revoke();
+    return;
+  }
+  const { release, language } = current;
+  if (consent && runtime.isProductionSite && runtime.pixelConfigured) {
+    exposeClickId(current);
+    if (safeMetaQuery()) {
+      const details = { ...(release && releaseDetails(release)), language };
+      if (!current.metaView)
+        current.metaView = metaPixel.track("PageView", details);
+      if (release && !current.metaReleaseView)
+        current.metaReleaseView = metaPixel.track("ViewContent", details);
+    }
+  }
+  if (release && !current.firstPartyView)
+    current.firstPartyView = Boolean(
+      landingAnalytics.record({ event: "release_view", releaseId: release.id }),
+    );
+}
+
+function recordLanding(
+  release: MusicRelease,
+  fields: LandingAction,
+  sameSession?: string,
+) {
+  const current = activePage();
+  if (current?.release?.id !== release.id) return;
+  trackPageViews();
+  return landingAnalytics.record(
+    { ...fields, releaseId: release.id },
+    sameSession,
+  );
+}
+
+function rememberPreference(key: string, value: boolean) {
+  try {
+    localStorage.setItem(key, value ? "yes" : "no");
+  } catch {
+    // The current document still honors the selection.
+  }
+}
+
+function setLandingConsent(value: boolean) {
+  landingAnalytics.setConsent(value);
+  if (!value && page) page.firstPartyView = false;
+  if (value) trackPageViews();
+}
+
 export const analytics = {
   allowed: () => consent,
+  landingAllowed: landingAnalytics.allowed,
+  setLandingConsent(value: boolean) {
+    rememberPreference(landingConsentKey, value);
+    setLandingConsent(value);
+  },
   remember(token: string) {
     contexts = [...new Set([...contexts, token])].slice(-20);
     try {
-      sessionStorage.setItem(
-        "jona:measurementContexts",
-        JSON.stringify(contexts),
-      );
+      sessionStorage.setItem(contextsKey, JSON.stringify(contexts));
     } catch {
-      /* Optional storage. */
+      // Optional storage.
     }
   },
   async setConsent(value: boolean) {
     consent = value;
-    const revokeResult =
-      !value && contexts.length
-        ? api("revoke-measurement", { tokens: contexts })
-        : undefined;
-    try {
-      localStorage.setItem("jona:measurement", value ? "yes" : "no");
-    } catch {
-      /* Optional storage. */
+    rememberPreference(metaConsentKey, value);
+    if (value) trackPageViews();
+    else revokeMeta();
+    return !value && contexts.length
+      ? (await api("revoke-measurement", { tokens: contexts })).success
+      : true;
+  },
+  observePage(
+    route: { pathname: string; search: string; hash: string },
+    release: MusicRelease | undefined,
+    language: string,
+  ) {
+    const path = pathKey(route.pathname);
+    const safe = publicPath(path) && safeHash(route.hash);
+    if (page?.path !== path) {
+      metaPixel.discardPendingEvents();
+      page = {
+        path,
+        safe,
+        release,
+        language,
+        metaView: false,
+        metaReleaseView: false,
+        firstPartyView: false,
+      };
     }
-    window.fbq?.("consent", value ? "grant" : "revoke");
-    if (value) this.track("PageView");
-    return revokeResult ? (await revokeResult).success : true;
+    page.safe = safe;
+    page.release = release;
+    page.language = language;
+    if (safe) {
+      landingAnalytics.observeEntry(route.search);
+      if (runtime.isProductionSite && runtime.pixelConfigured) {
+        const clickId = new URLSearchParams(route.search).get("fbclid");
+        if (clickId && /^[a-z0-9_-]{24,500}$/i.test(clickId))
+          page.clickId = clickId;
+      }
+    }
+    trackPageViews();
   },
   track(
-    event: AnalyticsEvent,
+    event: MetaEvent,
     details: Record<string, string | number> = {},
-    id: string = crypto.randomUUID(),
+    id?: string,
+    release?: MusicRelease,
   ) {
     if (
-      runtime.paymentTestApi ||
       !consent ||
-      Boolean(location.search) ||
-      /(?:reward|status|access|confirm|unsubscribe|vault-test)=/.test(
-        location.hash,
-      )
+      !publicPath(pathKey(location.pathname)) ||
+      !safeMetaQuery() ||
+      !safeHash(location.hash)
     )
       return false;
-    const data: Record<string, string | number> = {};
-    for (const key of [
-      "value",
-      "currency",
-      "release_slug",
-      "platform",
-      "placement",
-      "language",
-      "reward_id",
-      "wallpaper_device",
-    ])
-      if (details[key] !== undefined) data[key] = details[key];
-    try {
-      const fbq = pixel();
-      if (!fbq) return false;
-      // Keep anonymous site activity on the browser Pixel. The legacy
-      // analytics-event function includes the visitor's IP in its Meta payload.
-      fbq(
-        ["PageView", "Lead", "InitiateCheckout", "Purchase"].includes(event)
-          ? "track"
-          : "trackCustom",
-        event,
-        data,
-        { eventID: id },
-      );
-      return true;
-    } catch {
-      return false;
-    }
+    const data = {
+      ...(release && releaseDetails(release)),
+      ...Object.fromEntries(
+        [
+          "value",
+          "currency",
+          "release_slug",
+          "platform",
+          "placement",
+          "language",
+          "reward_id",
+          "wallpaper_device",
+        ]
+          .filter((key) => details[key] !== undefined)
+          .map((key) => [key, details[key]]),
+      ),
+    };
+    return metaPixel.track(event, data, id);
+  },
+  trackStreaming(release: MusicRelease, platform: LandingPagePlatform) {
+    // Only the first-party click is sent until Intellijend confirms the Meta event.
+    recordLanding(release, { event: "streaming_click", platform });
+  },
+  previewStarted(release: MusicRelease, pathname: string, language: string) {
+    if (location.pathname !== pathname) return;
+    this.track(
+      "MusicPreviewStarted",
+      {
+        release_slug: release.slug,
+        placement: pathname === "/" ? "home" : "release_page",
+        language,
+      },
+      undefined,
+      release,
+    );
+    const session = recordLanding(release, { event: "preview_start" });
+    if (session)
+      return () =>
+        recordLanding(release, { event: "preview_complete" }, session);
   },
 };
+
+window.addEventListener("storage", (event) => {
+  if (event.key === landingConsentKey || event.key === null)
+    setLandingConsent(event.newValue === "yes");
+  if (event.key === metaConsentKey || event.key === null) {
+    consent = event.newValue === "yes";
+    if (consent) trackPageViews();
+    else revokeMeta();
+  }
+});

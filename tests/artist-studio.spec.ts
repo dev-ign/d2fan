@@ -1,6 +1,8 @@
 import { expect, test } from "./fixtures";
+import type { StudioLandingPagesReport } from "../supabase/shared/landing-pages";
 
 test("Artist Studio loads only on its private route and presents scoped owner data", async ({
+  context,
   page,
 }) => {
   const studioAssets: string[] = [];
@@ -31,6 +33,7 @@ test("Artist Studio loads only on its private route and presents scoped owner da
     }),
   );
   let permission = false;
+  const landingRequests: { days: number; releaseId?: string }[] = [];
   await page.route("**/functions/v1/artist-studio", (route) => {
     expect(route.request().headers().authorization).toBe(
       "Bearer synthetic-access-token",
@@ -67,6 +70,55 @@ test("Artist Studio loads only on its private route and presents scoped owner da
           ],
         },
       });
+    if (body.view === "landing_pages") {
+      landingRequests.push(body);
+      const hasActivity = body.days === 30;
+      const totals = {
+        views: hasActivity ? 12 : 0,
+        clicks: hasActivity ? 5 : 0,
+        preview_starts: hasActivity ? 6 : 0,
+        preview_completions: hasActivity ? 3 : 0,
+        sessions: hasActivity ? 10 : 0,
+        clicked_sessions: hasActivity ? 4 : 0,
+        preview_sessions: hasActivity ? 6 : 0,
+        preview_and_click_sessions: hasActivity ? 2 : 0,
+      };
+      const report: StudioLandingPagesReport = {
+        as_of: "2026-12-11T13:00:00Z",
+        totals,
+        daily_eastern: [
+          {
+            day: hasActivity ? "2026-11-30" : "2026-12-11",
+            views: totals.views,
+            clicks: totals.clicks,
+          },
+        ],
+        releases: hasActivity ? [{ release_id: "cafe", ...totals }] : [],
+        platforms: hasActivity
+          ? [{ platform: "spotify", clicks: totals.clicks }]
+          : [],
+        traffic: hasActivity
+          ? [
+              {
+                source: "instagram",
+                medium: "paid_social",
+                campaign: "cafe",
+                content: "reel_01",
+                term: null,
+                campaign_id: null,
+                views: totals.views,
+                clicks: totals.clicks,
+                sessions: totals.sessions,
+                clicked_sessions: totals.clicked_sessions,
+              },
+            ]
+          : [],
+        has_events: true,
+        first_event_at: "2026-11-30T13:00:00Z",
+        traffic_truncated: false,
+      };
+      return route.fulfill({ json: report });
+    }
     return route.fulfill({
       json: {
         as_of: "2026-11-24T12:00:00Z",
@@ -88,7 +140,7 @@ test("Artist Studio loads only on its private route and presents scoped owner da
       },
     });
   });
-  await page.goto("/studio");
+  await page.goto("/studio/landing-pages/cafe");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.getByLabel("Email", { exact: true }).fill(user.email);
   await page
@@ -101,9 +153,14 @@ test("Artist Studio loads only on its private route and presents scoped owner da
   await expect(
     page.getByRole("navigation", { name: "Artist Studio navigation" }),
   ).toHaveCount(0);
+  expect(landingRequests).toHaveLength(0);
 
   permission = true;
   await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Café", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   await page.getByRole("link", { name: "Fans", exact: true }).click();
   await expect(
@@ -125,6 +182,65 @@ test("Artist Studio loads only on its private route and presents scoped owner da
   await expect(
     page.getByRole("heading", { name: "Campaign performance" }),
   ).toBeVisible();
+
+  await page.getByRole("link", { name: "Landing pages", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Landing pages" }),
+  ).toBeVisible();
+  const releases = page.getByRole("region", { name: "Release pages table" });
+  const cafe = releases.getByRole("row", { name: /Café/ });
+  await expect(
+    releases.getByRole("link", { name: "Shorty", exact: true }),
+  ).toBeVisible();
+  await expect(cafe.getByText("40%", { exact: true })).toBeVisible();
+  await page.getByLabel("Sort by").selectOption("views");
+  await expect(releases.getByRole("row").nth(1)).toContainText("Café");
+  await page.getByLabel("Date range").selectOption("7");
+  await expect(
+    page.getByText("No page views or streaming clicks for this date range."),
+  ).toBeVisible();
+  expect(landingRequests.at(-1)).toEqual({ view: "landing_pages", days: 7 });
+  await cafe.getByRole("link", { name: "Café", exact: true }).click();
+  await expect(page).toHaveURL(/\/studio\/landing-pages\/cafe\?days=7$/);
+  await expect(
+    page.getByRole("heading", { name: "Café", exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Date range").selectOption("30");
+  await expect(page.getByRole("cell", { name: "reel_01" })).toBeVisible();
+  expect(landingRequests.at(-1)).toEqual({
+    view: "landing_pages",
+    days: 30,
+    releaseId: "cafe",
+  });
+  await expect(page.getByLabel("Public URL")).toHaveValue(
+    "https://jonaferreira.com/music/cafe",
+  );
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy URL", exact: true }).click();
+  await expect(page.getByText("URL copied for Café.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "https://jonaferreira.com/music/cafe",
+  );
+  await page.getByRole("button", { name: "Campaign URL", exact: true }).click();
+  const campaign = page.getByRole("dialog", { name: "Campaign URL" });
+  await campaign.getByLabel("Source").fill("instagram");
+  await campaign.getByLabel("Medium").fill("paid_social");
+  await campaign.getByLabel("Campaign", { exact: true }).fill("cafe");
+  await campaign.getByLabel("Creative").fill("reel_01");
+  await expect(
+    campaign.getByRole("textbox", { name: "Campaign URL" }),
+  ).toHaveValue(
+    "https://jonaferreira.com/music/cafe?utm_source=instagram&utm_medium=paid_social&utm_campaign=cafe&utm_content=reel_01",
+  );
+  await campaign.getByRole("button", { name: "Copy URL" }).click();
+  await expect(campaign.getByText("Campaign URL copied.")).toBeVisible();
+  await campaign.getByLabel("Creative").fill("owner@example.test");
+  await expect(
+    campaign.getByRole("button", { name: "Copy URL" }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(campaign).not.toBeVisible();
+
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
     page.getByRole("link", { name: "Readiness", exact: true }),

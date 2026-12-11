@@ -1,6 +1,7 @@
 import type { CreativeRequest } from "./studio-creative.ts";
 import type { InstagramRequest } from "./studio-instagram.ts";
 import type { ContentRequest } from "./studio-content.ts";
+import type { LandingPageRange } from "./landing-pages.ts";
 
 export interface StudioReadiness {
   supportEnabled: boolean;
@@ -70,6 +71,7 @@ export interface StudioFans {
 export type StudioRequest =
   | { view: "session" }
   | { view: "report"; campaign: string }
+  | { view: "landing_pages"; days: LandingPageRange; releaseId?: string }
   | { view: "fans"; search: string; page: number }
   | ContentRequest
   | CreativeRequest

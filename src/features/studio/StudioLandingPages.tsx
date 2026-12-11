@@ -1,0 +1,822 @@
+import { useState } from "react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Copy,
+  ExternalLink,
+  Link2,
+} from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import {
+  landingPageRanges,
+  type LandingPageRange,
+  type LandingPageTotals,
+  type StudioLandingPagesReport,
+} from "../../../supabase/shared/landing-pages";
+import { easternDay } from "../../../supabase/shared/studio-content";
+import { runtime } from "../../config/runtime";
+import { getStreamingLinks } from "../../config/streaming";
+import { artist, releases } from "../../data/content";
+import {
+  getReleaseUrl,
+  resolveReleasePublication,
+} from "../../data/releaseMetadata";
+import type { MusicRelease } from "../../domain/types";
+import { LandingCampaignLink } from "./LandingCampaignLink";
+import { Metric, StudioHeading, StudioLoad } from "./StudioViews";
+import { useStudioRequest } from "./client";
+import "./studio-landing-pages.css";
+
+const eligibleReleases = releases.filter(
+  ({ artistId }) => artistId === artist.id,
+);
+const pagePath = "/landing-pages";
+const count = new Intl.NumberFormat("en-US");
+const percent = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
+const easternDate = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeZone: "America/New_York",
+});
+const dayLabel = (day: string) =>
+  easternDate.format(new Date(day.length === 10 ? day + "T12:00:00Z" : day));
+const sessionRate = (value: { sessions: number; clicked_sessions: number }) =>
+  value.sessions ? value.clicked_sessions / value.sessions : null;
+const formatCount = (value: number | undefined) =>
+  value === undefined ? "—" : count.format(value);
+const formatRate = (rate: number | null) =>
+  rate === null ? "—" : percent.format(rate);
+
+function RangeControl({
+  days,
+  onChange,
+}: {
+  days: LandingPageRange;
+  onChange: (days: LandingPageRange) => void;
+}) {
+  return (
+    <label className="landing-date">
+      Date range
+      <select
+        value={days}
+        onChange={(event) =>
+          onChange(Number(event.target.value) as LandingPageRange)
+        }
+      >
+        {landingPageRanges.map((range) => (
+          <option key={range} value={range}>
+            Last {range} days
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function LandingMetrics({ totals }: { totals: LandingPageTotals }) {
+  return (
+    <div className="studio-metrics studio-metrics-three landing-metrics">
+      <Metric
+        label="Page views"
+        value={count.format(totals.views)}
+        detail="Recorded release landing page views"
+      />
+      <Metric
+        label="Streaming clicks"
+        value={count.format(totals.clicks)}
+        detail="Recorded clicks to streaming services"
+      />
+      <Metric
+        label="Outbound session rate"
+        value={formatRate(sessionRate(totals))}
+        detail="Share of measured release-page sessions with a streaming click"
+      />
+    </div>
+  );
+}
+
+function Performance({ report }: { report: StudioLandingPagesReport }) {
+  const { daily_eastern: daily, totals } = report;
+  const hasActivity = daily.some(
+    ({ views, clicks }) => views > 0 || clicks > 0,
+  );
+  const peak = Math.max(
+    1,
+    ...daily.map(({ views, clicks }) => Math.max(views, clicks)),
+  );
+
+  return (
+    <section className="studio-panel" aria-labelledby="landing-performance">
+      <div className="studio-panel-head landing-wrap">
+        <div>
+          <h2 id="landing-performance">Daily performance</h2>
+          <p>Eastern time · Includes today’s activity so far</p>
+        </div>
+        {hasActivity && (
+          <div className="landing-chart-legend">
+            <span>
+              <i className="landing-views-key" aria-hidden="true" />
+              Page views
+            </span>
+            <span>
+              <i className="landing-clicks-key" aria-hidden="true" />
+              Streaming clicks
+            </span>
+          </div>
+        )}
+      </div>
+      {hasActivity ? (
+        <>
+          <div className="landing-chart-layout" aria-hidden="true">
+            <div className="landing-chart-scale">
+              <span>{count.format(peak)}</span>
+              <span>0</span>
+            </div>
+            <div className="studio-chart landing-chart">
+              {daily.map(({ day, views, clicks }) => (
+                <div
+                  className="studio-chart-slot"
+                  key={day}
+                  title={`${dayLabel(day)} · ${formatCount(views)} page views · ${formatCount(clicks)} streaming clicks`}
+                >
+                  <span
+                    className="landing-views-key"
+                    style={{ height: `${(views / peak) * 100}%` }}
+                  />
+                  <span
+                    className="landing-clicks-key"
+                    style={{ height: `${(clicks / peak) * 100}%` }}
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="studio-chart-foot">
+              <span>{dayLabel(daily[0].day)}</span>
+              <span>{dayLabel(daily[daily.length - 1].day)}</span>
+            </div>
+          </div>
+          <details className="landing-daily-data">
+            <summary>View daily counts</summary>
+            <div className="studio-table-scroll">
+              <table aria-label="Daily counts in Eastern time">
+                <thead>
+                  <tr>
+                    <th scope="col">Day</th>
+                    <th scope="col">Page views</th>
+                    <th scope="col">Streaming clicks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {daily.map(({ day, views, clicks }) => (
+                    <tr key={day}>
+                      <th scope="row">{dayLabel(day)}</th>
+                      <td>{formatCount(views)}</td>
+                      <td>{formatCount(clicks)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </>
+      ) : (
+        <p className="studio-empty">
+          No page views or streaming clicks for this date range.
+        </p>
+      )}
+      {report.first_event_at &&
+        daily[0] &&
+        easternDay(new Date(report.first_event_at)) > daily[0].day && (
+          <p className="studio-note">
+            Earliest retained event on {dayLabel(report.first_event_at)}.
+          </p>
+        )}
+      <p className="studio-note">
+        {hasActivity &&
+          `${count.format(totals.sessions)} measured release-page sessions. A visit to multiple releases contributes one session per release. `}
+        Reports include eligible activity from visitors who accepted analytics.
+      </p>
+    </section>
+  );
+}
+
+function TrackingStatus({
+  report,
+  error,
+}: {
+  report?: StudioLandingPagesReport;
+  error?: string;
+}) {
+  const firstParty = report
+    ? report.has_events
+      ? "Events received"
+      : "No events received yet"
+    : error
+      ? "Status unavailable"
+      : "Checking status";
+  return (
+    <section
+      className="studio-panel landing-tracking"
+      aria-labelledby="landing-tracking"
+    >
+      <h2 id="landing-tracking">Tracking status</h2>
+      <dl>
+        <div>
+          <dt>First-party analytics</dt>
+          <dd>{firstParty}</dd>
+        </div>
+        <div>
+          <dt>Meta Pixel</dt>
+          <dd>
+            {runtime.pixelConfigured
+              ? "Pixel configured"
+              : "Pixel not configured"}
+          </dd>
+        </div>
+        <div>
+          <dt>Meta event delivery</dt>
+          <dd>
+            <a
+              className="studio-text-link"
+              href="https://business.facebook.com/events_manager2/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Verify in Events Manager{" "}
+              <ExternalLink size={14} aria-hidden="true" />
+            </a>
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+type Sort = "date" | "views" | "clicks" | "rate";
+
+function ReleaseDirectory({
+  days,
+  report,
+  onCopy,
+  openCampaign,
+}: {
+  days: LandingPageRange;
+  report?: StudioLandingPagesReport;
+  onCopy: (release: MusicRelease) => void;
+  openCampaign: (release: MusicRelease) => void;
+}) {
+  const [sort, setSort] = useState<Sort>("date");
+  const byRelease = new Map(
+    report?.releases.map((row) => [row.release_id, row]),
+  );
+  const serverTime = report ? Date.parse(report.as_of) : undefined;
+  const items = eligibleReleases
+    .map((entry) => {
+      const release = resolveReleasePublication(entry, serverTime);
+      const item = byRelease.get(release.id);
+      return {
+        release,
+        views: report ? (item?.views ?? 0) : undefined,
+        clicks: report ? (item?.clicks ?? 0) : undefined,
+        rate: item ? sessionRate(item) : null,
+      };
+    })
+    .sort((a, b) => {
+      const dateOrder = b.release.releaseDate.localeCompare(
+        a.release.releaseDate,
+      );
+      if (sort === "date") return dateOrder;
+      if (sort === "rate") return (b.rate ?? -1) - (a.rate ?? -1) || dateOrder;
+      return (b[sort] ?? 0) - (a[sort] ?? 0) || dateOrder;
+    });
+  const rangeQuery = days === 30 ? "" : `?days=${days}`;
+
+  return (
+    <section className="studio-panel" aria-labelledby="landing-directory">
+      <div className="studio-panel-head landing-wrap">
+        <div>
+          <h2 id="landing-directory">Release pages</h2>
+          <p>Open a release to see its performance and traffic sources.</p>
+        </div>
+        <label className="landing-date">
+          Sort by
+          <select
+            value={sort}
+            onChange={(event) => setSort(event.target.value as Sort)}
+          >
+            <option value="date">Release date</option>
+            <option value="views">Page views</option>
+            <option value="clicks">Streaming clicks</option>
+            <option value="rate">Outbound session rate</option>
+          </select>
+        </label>
+      </div>
+      <div
+        className="studio-table-scroll"
+        role="region"
+        aria-label="Release pages table"
+        tabIndex={0}
+      >
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Release</th>
+              <th scope="col">Status</th>
+              <th scope="col">Views</th>
+              <th scope="col">Clicks</th>
+              <th scope="col">Outbound session rate</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map(({ release, views, clicks, rate }) => (
+              <tr key={release.id}>
+                <th scope="row">
+                  <Link
+                    className="landing-release-link"
+                    to={`${pagePath}/${release.slug}${rangeQuery}`}
+                  >
+                    <img
+                      src={release.coverArt}
+                      alt=""
+                      width="36"
+                      height="36"
+                      loading="lazy"
+                    />
+                    {release.title}
+                  </Link>
+                </th>
+                <td>
+                  <span className="studio-chip">
+                    {release.publicationStatus === "upcoming"
+                      ? "Scheduled"
+                      : "Published"}
+                  </span>
+                </td>
+                <td>{formatCount(views)}</td>
+                <td>{formatCount(clicks)}</td>
+                <td>{formatRate(rate)}</td>
+                <td>
+                  {release.publicationStatus !== "upcoming" && (
+                    <div className="landing-row-actions">
+                      <a
+                        className="studio-icon-link"
+                        href={getReleaseUrl(release.slug)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open public page"
+                        aria-label={`Open public page for ${release.title}`}
+                      >
+                        <ExternalLink size={16} aria-hidden="true" />
+                      </a>
+                      <button
+                        className="studio-icon-link"
+                        onClick={() => onCopy(release)}
+                        title="Copy landing page URL"
+                        aria-label={`Copy landing page URL for ${release.title}`}
+                      >
+                        <Copy size={16} aria-hidden="true" />
+                      </button>
+                      <button
+                        className="studio-icon-link"
+                        onClick={() => openCampaign(release)}
+                        title="Build campaign URL"
+                        aria-label={`Build campaign URL for ${release.title}`}
+                      >
+                        <Link2 size={17} aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function LandingJourney({ totals }: { totals: LandingPageTotals }) {
+  const steps = [
+    ["Page views", totals.views],
+    ["Preview starts", totals.preview_starts],
+    ["Preview completions", totals.preview_completions],
+    ["Streaming clicks", totals.clicks],
+  ] as const;
+  const peak = Math.max(1, ...steps.map(([, value]) => value));
+  return (
+    <section className="studio-panel" aria-labelledby="landing-journey">
+      <div className="studio-panel-head">
+        <div>
+          <h2 id="landing-journey">Listener engagement</h2>
+          <p>Recorded actions during the selected period</p>
+        </div>
+      </div>
+      <dl className="landing-engagement">
+        {steps.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{count.format(value)}</dd>
+            <div className="landing-meter" aria-hidden="true">
+              <span style={{ width: `${(value / peak) * 100}%` }} />
+            </div>
+          </div>
+        ))}
+      </dl>
+      <p className="studio-note">
+        Confirmed subscription attribution is unavailable for these landing page
+        reports.
+      </p>
+    </section>
+  );
+}
+
+function StreamingBreakdown({
+  report,
+  release,
+}: {
+  report: StudioLandingPagesReport;
+  release: MusicRelease;
+}) {
+  const streams = getStreamingLinks(release);
+  const allClicks = report.totals.clicks;
+  return (
+    <section className="studio-panel" aria-labelledby="landing-streaming">
+      <div className="studio-panel-head">
+        <div>
+          <h2 id="landing-streaming">Streaming services</h2>
+          <p>Share of recorded outbound clicks</p>
+        </div>
+      </div>
+      {streams.length ? (
+        <div className="studio-table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Service</th>
+                <th scope="col">Clicks</th>
+                <th scope="col">Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              {streams.map(({ platform, name }) => {
+                const clicks =
+                  report.platforms.find((item) => item.platform === platform)
+                    ?.clicks ?? 0;
+                return (
+                  <tr key={platform}>
+                    <th scope="row">{name}</th>
+                    <td>{count.format(clicks)}</td>
+                    <td>{formatRate(allClicks ? clicks / allClicks : null)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="studio-empty">
+          No streaming services are currently available for this release.
+        </p>
+      )}
+      {report.platforms.some(
+        ({ platform }) =>
+          !streams.some((stream) => stream.platform === platform),
+      ) && (
+        <p className="studio-note">
+          Total clicks include previously configured services.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function TrafficBreakdown({ report }: { report: StudioLandingPagesReport }) {
+  const showTerm = report.traffic.some(({ term }) => term);
+  return (
+    <section className="studio-panel" aria-labelledby="landing-traffic">
+      <div className="studio-panel-head">
+        <div>
+          <h2 id="landing-traffic">Traffic sources and campaigns</h2>
+          <p>Campaign tags from the session’s entry page</p>
+        </div>
+      </div>
+      {report.traffic.length ? (
+        <div
+          className="studio-table-scroll"
+          role="region"
+          aria-label="Traffic breakdown table"
+          tabIndex={0}
+        >
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Source</th>
+                <th scope="col">Medium</th>
+                <th scope="col">Campaign</th>
+                <th scope="col">Creative</th>
+                {showTerm && <th scope="col">Term</th>}
+                <th scope="col">Page views</th>
+                <th scope="col">Streaming clicks</th>
+                <th scope="col">Outbound session rate</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.traffic.map((row) => (
+                <tr
+                  key={JSON.stringify([
+                    row.source,
+                    row.medium,
+                    row.campaign,
+                    row.content,
+                    row.term,
+                    row.campaign_id,
+                  ])}
+                >
+                  <th scope="row">{row.source ?? "Direct / unknown"}</th>
+                  <td>{row.medium ?? "—"}</td>
+                  <td>
+                    {row.campaign ?? row.campaign_id ?? "—"}
+                    {row.campaign && row.campaign_id && (
+                      <small className="landing-campaign-id">
+                        ID {row.campaign_id}
+                      </small>
+                    )}
+                  </td>
+                  <td>{row.content ?? "—"}</td>
+                  {showTerm && <td>{row.term ?? "—"}</td>}
+                  <td>{count.format(row.views)}</td>
+                  <td>{count.format(row.clicks)}</td>
+                  <td>{formatRate(sessionRate(row))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="studio-empty">No traffic recorded for this date range.</p>
+      )}
+      {report.traffic_truncated && (
+        <p className="studio-note">
+          Showing the highest-volume traffic groups. Summary counts include all
+          recorded traffic.
+        </p>
+      )}
+    </section>
+  );
+}
+
+const insightThresholds = {
+  previewSessions: 30,
+  previewClickRate: 1 / 3,
+  pageViews: 30,
+  untaggedViewShare: 0.5,
+};
+
+function LandingInsights({ report }: { report: StudioLandingPagesReport }) {
+  const { totals, traffic, traffic_truncated } = report;
+  const previewClickRate = totals.preview_sessions
+    ? totals.preview_and_click_sessions / totals.preview_sessions
+    : null;
+  const untaggedViews = traffic.reduce(
+    (sum, row) => sum + (row.source ? 0 : row.views),
+    0,
+  );
+  const enoughPreview =
+    totals.preview_sessions >= insightThresholds.previewSessions;
+  const enoughViews =
+    !traffic_truncated && totals.views >= insightThresholds.pageViews;
+  const previewOpportunity =
+    enoughPreview &&
+    previewClickRate !== null &&
+    previewClickRate < insightThresholds.previewClickRate;
+  const attributionOpportunity =
+    enoughViews &&
+    untaggedViews / totals.views >= insightThresholds.untaggedViewShare;
+  return (
+    <section
+      className="studio-panel landing-insights"
+      aria-labelledby="landing-insights"
+    >
+      <div className="studio-panel-head">
+        <h2 id="landing-insights">Insights</h2>
+      </div>
+      {previewOpportunity && (
+        <p>
+          {count.format(totals.preview_and_click_sessions)} of{" "}
+          {count.format(totals.preview_sessions)} measured sessions with a
+          preview also recorded a streaming click. Review the visibility of
+          streaming links near the preview on mobile.
+        </p>
+      )}
+      {attributionOpportunity && (
+        <p>
+          {count.format(untaggedViews)} of {count.format(totals.views)} views
+          have an unknown source. Check that each paid placement uses a URL with
+          source and campaign tags.
+        </p>
+      )}
+      {!previewOpportunity && !attributionOpportunity && (
+        <p>
+          {enoughPreview || enoughViews
+            ? "No preview or attribution opportunities flagged for this period."
+            : "Collect at least 30 views or 30 measured sessions with a preview to assess engagement and attribution."}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function LandingPagesWorkspace({
+  accessToken,
+  entry,
+}: {
+  accessToken: string;
+  entry?: MusicRelease;
+}) {
+  const [params, setParams] = useSearchParams();
+  const days =
+    landingPageRanges.find((range) => String(range) === params.get("days")) ??
+    30;
+  const [campaign, setCampaign] = useState<MusicRelease>();
+  const [copy, setCopy] = useState<{
+    url: string;
+    success: boolean;
+    title: string;
+  }>();
+  const {
+    data: report,
+    error,
+    retry,
+  } = useStudioRequest<StudioLandingPagesReport>(accessToken, {
+    view: "landing_pages",
+    days,
+    ...(entry && { releaseId: entry.id }),
+  });
+  const appliedTime = report ? Date.parse(report.as_of) : undefined;
+  const release = entry && resolveReleasePublication(entry, appliedTime);
+  const published = release && release.publicationStatus !== "upcoming";
+  const range = (
+    <RangeControl
+      days={days}
+      onChange={(next) => setParams(next === 30 ? {} : { days: String(next) })}
+    />
+  );
+
+  async function copyPublicUrl(selected: MusicRelease) {
+    const url = getReleaseUrl(selected.slug);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopy({ url, success: true, title: selected.title });
+    } catch {
+      setCopy({ url, success: false, title: selected.title });
+    }
+  }
+
+  return (
+    <>
+      {release ? (
+        <>
+          <Link
+            className="studio-text-link landing-back"
+            to={days === 30 ? pagePath : `${pagePath}?days=${days}`}
+          >
+            <ArrowLeft size={16} aria-hidden="true" /> Landing pages
+          </Link>
+          <div className="landing-title-row">
+            <img src={release.coverArt} alt="" width="80" height="80" />
+            <StudioHeading title={release.title}>
+              {release.artistCredit ?? artist.displayName} ·{" "}
+              {published ? "Published" : "Scheduled"}
+            </StudioHeading>
+            {range}
+          </div>
+          {published && (
+            <div className="landing-public">
+              <label>
+                Public URL
+                <input
+                  readOnly
+                  value={getReleaseUrl(release.slug)}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              </label>
+              <div className="landing-public-actions">
+                <button
+                  className="studio-button"
+                  onClick={() => void copyPublicUrl(release)}
+                >
+                  <Copy size={16} aria-hidden="true" /> Copy URL
+                </button>
+                <a
+                  className="studio-button"
+                  href={getReleaseUrl(release.slug)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open page <ArrowUpRight size={16} aria-hidden="true" />
+                </a>
+                <button
+                  className="studio-button"
+                  onClick={() => setCampaign(release)}
+                >
+                  <Link2 size={16} aria-hidden="true" /> Campaign URL
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="landing-title-row">
+          <StudioHeading title="Landing pages">
+            Understand how listeners discover and engage with your music.
+          </StudioHeading>
+          {range}
+        </div>
+      )}
+
+      <p className="landing-copy-status" role="status">
+        {copy?.success
+          ? `URL copied for ${copy.title}.`
+          : copy
+            ? "Select the URL to copy it manually."
+            : ""}
+      </p>
+      {copy && !copy.success && !release && (
+        <input
+          className="landing-copy-fallback"
+          readOnly
+          aria-label="Landing page URL to copy"
+          value={copy.url}
+          onFocus={(event) => event.currentTarget.select()}
+        />
+      )}
+
+      {report ? (
+        <>
+          <LandingMetrics totals={report.totals} />
+          <Performance report={report} />
+        </>
+      ) : (
+        <StudioLoad error={error} retry={retry} />
+      )}
+
+      {release ? (
+        report && (
+          <>
+            <div className="studio-overview-grid">
+              <LandingJourney totals={report.totals} />
+              <StreamingBreakdown report={report} release={release} />
+            </div>
+            <TrafficBreakdown report={report} />
+            <LandingInsights report={report} />
+          </>
+        )
+      ) : (
+        <>
+          <ReleaseDirectory
+            days={days}
+            report={report}
+            onCopy={(selected) => void copyPublicUrl(selected)}
+            openCampaign={setCampaign}
+          />
+          <TrackingStatus report={report} error={error} />
+        </>
+      )}
+      {campaign && (
+        <LandingCampaignLink
+          release={campaign}
+          close={() => setCampaign(undefined)}
+        />
+      )}
+    </>
+  );
+}
+
+export function StudioLandingPages({ accessToken }: { accessToken: string }) {
+  const { slug } = useParams();
+  const release = slug
+    ? eligibleReleases.find((item) => item.slug === slug)
+    : undefined;
+  if (slug && !release)
+    return (
+      <>
+        <StudioHeading title="Landing page unavailable">
+          No release matches this landing page.
+        </StudioHeading>
+        <Link className="studio-text-link" to={pagePath}>
+          <ArrowLeft size={16} aria-hidden="true" /> Landing pages
+        </Link>
+      </>
+    );
+  return (
+    <LandingPagesWorkspace
+      key={release?.id ?? "all"}
+      accessToken={accessToken}
+      entry={release}
+    />
+  );
+}

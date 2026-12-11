@@ -675,6 +675,7 @@ console.log(
 );
 for (const signature of [
   "public.artist_studio_report(text,text)",
+  "public.artist_studio_landing_pages(text,integer,text)",
   "public.artist_studio_fans(text,text,integer,integer)",
   "public.artist_studio_content_save(text,uuid,integer,jsonb)",
   "public.artist_studio_content_list(text,date,text,integer,integer)",
@@ -727,6 +728,103 @@ assert.equal((await directory(artist, "%")).total, 0);
 console.log(
   "PASS: Studio aggregate and directory scoping, service-only grants, search and pagination.",
 );
+
+const pageSession = crypto.randomUUID();
+const earlySession = crypto.randomUUID();
+const streamingEvent = crypto.randomUUID();
+const landingEvent = (
+  kind,
+  {
+    id = crypto.randomUUID(),
+    releaseId = "cafe",
+    artistId = artist,
+    session = pageSession,
+    platform = null,
+    daysAgo = null,
+  } = {},
+) =>
+  db.query(
+    `insert into public.landing_page_events
+      (event_id,artist_id,release_id,session_id,event_type,platform,
+       utm_source,utm_campaign,created_at)
+      values($1,$2,$3,$4,$5,$6,'instagram','cafe_winter',
+        coalesce(((now() at time zone 'America/New_York')::date - $7::integer)::timestamp
+          at time zone 'America/New_York', now()))
+      on conflict (event_id) do nothing`,
+    [id, artistId, releaseId, session, kind, platform, daysAgo],
+  );
+await landingEvent("release_view", { daysAgo: 6 });
+await landingEvent("release_view");
+await landingEvent("preview_start");
+await landingEvent("preview_complete");
+await landingEvent("streaming_click", {
+  id: streamingEvent,
+  platform: "spotify",
+});
+await landingEvent("streaming_click", {
+  id: streamingEvent,
+  platform: "tidal",
+});
+await landingEvent("release_view", { session: earlySession, daysAgo: 7 });
+await landingEvent("streaming_click", {
+  session: earlySession,
+  platform: "appleMusic",
+});
+await landingEvent("release_view", { releaseId: "shorty" });
+await landingEvent("release_view", { artistId: "other-artist" });
+await assert.rejects(landingEvent("streaming_click"), { code: "23514" });
+const landingReport = async (days, releaseId = null) =>
+  (
+    await db.query(
+      "select public.artist_studio_landing_pages($1,$2,$3) as report",
+      [artist, days, releaseId],
+    )
+  ).rows[0].report;
+const landingWeek = await landingReport(7, "cafe");
+assert.deepEqual(landingWeek.totals, {
+  views: 2,
+  clicks: 2,
+  preview_starts: 1,
+  preview_completions: 1,
+  sessions: 1,
+  clicked_sessions: 1,
+  preview_sessions: 1,
+  preview_and_click_sessions: 1,
+});
+assert.equal(landingWeek.daily_eastern.length, 7);
+assert.equal(landingWeek.daily_eastern[0].views, 1);
+assert.deepEqual(landingWeek.platforms, [
+  { platform: "appleMusic", clicks: 1 },
+  { platform: "spotify", clicks: 1 },
+]);
+assert.equal(landingWeek.traffic[0].campaign, "cafe_winter");
+assert.equal(landingWeek.traffic[0].clicked_sessions, 1);
+assert.equal((await landingReport(30, "cafe")).totals.clicked_sessions, 2);
+assert.equal((await landingReport(7)).totals.sessions, 2);
+const emptyLanding = await landingReport(7, "caramelo");
+assert.equal(emptyLanding.totals.views, 0);
+assert.equal(emptyLanding.has_events, false);
+assert.equal(emptyLanding.first_event_at, null);
+for (const role of ["anon", "authenticated"]) {
+  await db.exec(`set role ${role}`);
+  try {
+    await assert.rejects(db.query("select * from public.landing_page_events"), {
+      code: "42501",
+    });
+    await assert.rejects(
+      db.query("select public.artist_studio_landing_pages($1,7,null)", [
+        artist,
+      ]),
+      { code: "42501" },
+    );
+  } finally {
+    await db.exec("reset role");
+  }
+}
+console.log(
+  "PASS: Landing page analytics dates, deduplication, aggregate rates, and private reads.",
+);
+
 const placement = "10000000-0000-4000-8000-000000000001";
 const placementFields = {
   title: "Performance clip",
