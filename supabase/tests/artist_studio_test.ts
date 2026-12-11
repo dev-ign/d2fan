@@ -58,6 +58,8 @@ Deno.test(
     };
     const writes: Record<string, unknown>[] = [];
     const args: unknown[] = [];
+    const landingRequests: unknown[] = [];
+    const landingView = { view: "landing_pages", days: 7, releaseId: "cafe" };
     let confirmed = true;
     const request = (
       bearer?: string,
@@ -90,6 +92,10 @@ Deno.test(
           args.push(JSON.parse(String(init?.body)));
           return Response.json({ total: 1, items: [] });
         }
+        if (path === "/rest/v1/rpc/artist_studio_landing_pages") {
+          landingRequests.push(JSON.parse(String(init?.body)));
+          return Response.json({ has_events: false });
+        }
         if (path === "/rest/v1/rpc/artist_studio_content_save") {
           writes.push(JSON.parse(String(init?.body)));
           return Response.json(writes.length === 1);
@@ -111,6 +117,14 @@ Deno.test(
         [request("untrusted-token"), 401, "unauthenticated"],
         [request(other), 403, "forbidden"],
         [request(low), 403, "mfa_required"],
+        [request(low, landingView), 403, "mfa_required"],
+        [request(other, landingView), 403, "forbidden"],
+        [request(high, { ...landingView, days: 730 }), 400, "invalid_request"],
+        [
+          request(high, { ...landingView, releaseId: "not-in-catalog" }),
+          400,
+          "invalid_request",
+        ],
         [request(low, { view: "instagram_start" }), 403, "mfa_required"],
         [request(other, { view: "creative_generate" }), 403, "forbidden"],
         [request(high, { view: "instagram_start" }), 403, "session_required"],
@@ -138,9 +152,30 @@ Deno.test(
         "Unverified owner was admitted",
       );
       assert(args.length === 0, "A denied request reached an RPC");
+      assert(
+        landingRequests.length === 0,
+        "A denied analytics read reached an RPC",
+      );
 
       assert(writes.length === 0, "Denied session reached a write");
       confirmed = true;
+      const landingReport = await artistStudio(
+        request(high, { ...landingView, p_artist: "other-artist" }),
+      );
+      assert(
+        landingReport.status === 200 &&
+          !(await landingReport.json()).has_events,
+        "Owner could not read landing page analytics",
+      );
+      assert(
+        JSON.stringify(landingRequests[0]) ===
+          JSON.stringify({
+            p_artist: "jona-ferreira",
+            p_days: 7,
+            p_release_id: "cafe",
+          }),
+        "Landing page report was not scoped",
+      );
       for (const fields of [
         { ...publication, published_on: "2099-01-01" },
         {

@@ -25,6 +25,11 @@ import type {
   RewardDownload,
 } from "../../shared/contracts.ts";
 import { wallpaperPackId } from "../../shared/contracts.ts";
+import {
+  landingPageEventTypes,
+  landingPagePlatforms,
+  sanitizeLandingPageAttribution,
+} from "../../shared/landing-pages.ts";
 import { signWallpaperPack } from "./rewards.ts";
 import { authorizePaymentTest, testItemSlug } from "./payment-test.ts";
 import { captureEmailConfigured } from "./email-policy.ts";
@@ -563,47 +568,36 @@ export async function manageConsent(_req: Request, b: Record<string, unknown>) {
         : "You have been unsubscribed from marketing. Purchase access stays available.",
   };
 }
-export async function analyticsEvent(
-  _req: Request,
-  b: Record<string, unknown>,
-) {
+export async function analyticsEvent(req: Request, b: Record<string, unknown>) {
   if (
+    req.headers.get("origin") !== site() ||
     b.consent !== true ||
-    !["PageView", "DSPClick"].includes(String(b.event)) ||
-    !uuid(b.eventId)
+    !landingPageEventTypes.some((event) => event === b.event) ||
+    !uuid(b.eventId) ||
+    !uuid(b.sessionId) ||
+    typeof b.releaseId !== "string" ||
+    !Object.hasOwn(catalog.releaseCampaigns, b.releaseId) ||
+    (b.event === "streaming_click"
+      ? !landingPagePlatforms.some((platform) => platform === b.platform)
+      : b.platform !== undefined)
   )
     throw new Error("invalid_request");
-  // Anonymous events never claim an identified fan. Server campaign events use the canonical outbox.
-  const response = await fetch(
-    `https://graph.facebook.com/${env("META_API_VERSION")}/${env("META_PIXEL_ID")}/events`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        access_token: env("META_CAPI_ACCESS_TOKEN"),
-        test_event_code: Deno.env.get("META_TEST_EVENT_CODE") || undefined,
-        data: [
-          {
-            event_name: b.event,
-            event_id: b.eventId,
-            event_time: Math.floor(Date.now() / 1000),
-            action_source: "website",
-            event_source_url: site(),
-            user_data: {
-              client_user_agent: _req.headers.get("user-agent") || "",
-              client_ip_address: _req.headers
-                .get("x-forwarded-for")
-                ?.split(",")[0]
-                ?.trim(),
-            },
-            custom_data: boundedAttribution({ release: b.release_slug }),
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(10000),
-    },
-  );
-  if (!response.ok) throw new Error("analytics_unavailable");
+  const attribution = sanitizeLandingPageAttribution(b.attribution);
+  const { error } = await db()
+    .from("landing_page_events")
+    .upsert(
+      {
+        artist_id: catalog.artistId,
+        event_id: b.eventId,
+        session_id: b.sessionId,
+        release_id: b.releaseId,
+        event_type: b.event,
+        platform: b.platform,
+        ...attribution,
+      },
+      { onConflict: "event_id", ignoreDuplicates: true },
+    );
+  if (error) throw new Error("database_unavailable");
   return { accepted: true };
 }
 

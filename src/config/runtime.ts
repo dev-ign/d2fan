@@ -1,5 +1,8 @@
 import catalog from "../../supabase/shared/catalog.json" with { type: "json" };
 export { catalog };
+const pixelId = import.meta.env.VITE_META_PIXEL_ID?.trim() ?? "";
+const pixelConfigured = /^\d{8,20}$/.test(pixelId);
+const vercelEnvironment = import.meta.env.VITE_VERCEL_ENV;
 export const runtime = {
   laCulturaWallpapers: import.meta.env.VITE_LA_CULTURA_WALLPAPERS === "true",
   supportEnabled: import.meta.env.VITE_SUPPORT_ENABLED === "true",
@@ -17,5 +20,10 @@ export const runtime = {
     ? `${import.meta.env.VITE_SUPABASE_URL}/functions/v1`
     : "",
   publishableKey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "",
-  pixelId: import.meta.env.VITE_META_PIXEL_ID ?? "",
+  isProductionSite:
+    import.meta.env.PROD &&
+    location.origin === "https://jonaferreira.com" &&
+    (!vercelEnvironment || vercelEnvironment === "production"),
+  pixelId,
+  pixelConfigured,
 };

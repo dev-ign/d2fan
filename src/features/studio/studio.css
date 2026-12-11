@@ -542,6 +542,7 @@
     gap: 5px;
     padding-inline: 6px;
     font-size: 12px;
+    white-space: normal;
   }
   .studio-sidebar-footer {
     display: flex;

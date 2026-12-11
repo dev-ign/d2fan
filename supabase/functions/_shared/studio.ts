@@ -4,6 +4,7 @@ import { studioCreative } from "./studio-creative.ts";
 import { studioInstagram } from "./studio-instagram.ts";
 import { studioContent } from "./studio-content.ts";
 import { uuid } from "../../shared/validation.ts";
+import { landingPageRanges } from "../../shared/landing-pages.ts";
 
 export async function artistStudio(request: Request): Promise<Response> {
   const origin = request.headers.get("origin");
@@ -90,6 +91,22 @@ export async function artistStudio(request: Request): Promise<Response> {
       return Response.json(readiness, { headers });
     }
 
+    if (
+      input.view === "landing_pages" &&
+      landingPageRanges.some((days) => days === input.days) &&
+      (input.releaseId === undefined ||
+        (typeof input.releaseId === "string" &&
+          Object.hasOwn(catalog.releaseCampaigns, input.releaseId)))
+    ) {
+      const { data, error } = await client.rpc("artist_studio_landing_pages", {
+        p_artist: catalog.artistId,
+        p_days: input.days,
+        p_release_id: input.releaseId ?? null,
+      });
+      return error
+        ? fail(503, "unavailable")
+        : Response.json(data, { headers });
+    }
     if (
       input.view === "report" &&
       typeof input.campaign === "string" &&

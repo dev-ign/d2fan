@@ -15,7 +15,12 @@ export function StreamingLink({
   onSelect?: () => void;
   tooltip?: { visible: boolean; show: () => void; dismiss: () => void };
 }) {
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
+  function select() {
+    tooltip?.dismiss();
+    onSelect?.();
+    analytics.trackStreaming(release, link.platform);
+  }
   return (
     <a
       className="stream-link"
@@ -51,16 +56,12 @@ export function StreamingLink({
         })
       }
       onBlur={tooltip?.dismiss}
-      onAuxClick={tooltip?.dismiss}
-      onClick={() => {
-        tooltip?.dismiss();
-        onSelect?.();
-        analytics.track("DSPClick", {
-          release_slug: release.slug,
-          platform: link.platform,
-          placement: onSelect ? "home" : "release_page",
-          language: locale,
-        });
+      onAuxClick={(event) => {
+        if (!event.defaultPrevented && event.button === 1) select();
+        else tooltip?.dismiss();
+      }}
+      onClick={(event) => {
+        if (!event.defaultPrevented) select();
       }}
     >
       <img

@@ -4,6 +4,7 @@ export async function api<T>(
   name: string,
   body: object,
   base = runtime.api,
+  options?: { keepalive: boolean },
 ): Promise<ServiceResult<T>> {
   if (!base)
     return {
@@ -22,6 +23,7 @@ export async function api<T>(
         apikey: runtime.publishableKey,
       },
       body: JSON.stringify(body),
+      keepalive: options?.keepalive,
       signal: AbortSignal.timeout(15000),
     });
     const result = (await response.json()) as ServiceResult<T>;

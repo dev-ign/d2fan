@@ -106,6 +106,12 @@ function AppShell() {
   const serverTime = useReleaseClock();
   const releaseSlug = releaseRoute?.params.slug;
   const release = releases.find((item) => item.slug === releaseSlug);
+  const landingRelease =
+    release &&
+    resolveReleasePublication(release, serverTime).publicationStatus !==
+      "upcoming"
+      ? release
+      : undefined;
   useLayoutEffect(() => {
     const metadata =
       release &&
@@ -132,15 +138,16 @@ function AppShell() {
     }
   }, [release, serverTime, locale, privacyRoute, t.meta, t.privacy]);
   useEffect(() => {
+    const search = window.location.search;
     attribution();
-    if (window.location.search)
+    if (search)
       history.replaceState(
-        null,
+        history.state,
         "",
         window.location.pathname + window.location.hash,
       );
-    analytics.track("PageView", release ? { release_slug: release.slug } : {});
-  }, [location.pathname, release]);
+    analytics.observePage({ ...location, search }, landingRelease, locale);
+  }, [location, landingRelease, locale]);
   return (
     <>
       <Header

@@ -10,6 +10,7 @@ import {
   Link2,
   LogOut,
   Music2,
+  PanelsTopLeft,
   Users,
 } from "lucide-react";
 import {
@@ -32,6 +33,7 @@ import {
 import { StudioAuthCard, StudioMfa, StudioSignIn } from "./StudioAuth";
 import type { InstagramCallback } from "./ContentSocial";
 import { StudioContent } from "./StudioContent";
+import { StudioLandingPages } from "./StudioLandingPages";
 import { StudioOwnerSetup } from "./StudioOwnerSetup";
 import {
   Campaigns,
@@ -49,6 +51,7 @@ const navigation = [
   { path: "/content", label: "Content", Icon: Clapperboard },
   { path: "/fans", label: "Fans", Icon: Users },
   { path: "/releases", label: "Releases", Icon: Music2 },
+  { path: "/landing-pages", label: "Landing pages", Icon: PanelsTopLeft },
   { path: "/campaigns", label: "Campaigns", Icon: Link2 },
   { path: "/revenue", label: "Revenue", Icon: CircleDollarSign },
   { path: "/readiness", label: "Readiness", Icon: Activity },
@@ -138,6 +141,10 @@ function StudioWorkspace({
             <Route
               path="releases"
               element={<Releases asOf={overview.data?.as_of} />}
+            />
+            <Route
+              path="landing-pages/:slug?"
+              element={<StudioLandingPages accessToken={accessToken} />}
             />
             <Route
               path="campaigns"
