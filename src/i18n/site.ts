@@ -231,9 +231,24 @@ export const english = {
     contact: "Contact Jona Ferreira on Instagram",
     allow: "Allow campaign measurement with Meta",
     allowLanding: "Allow landing page analytics",
-    optional: "Optional. Music and purchases work either way.",
+    bannerTitle: "Your privacy choices",
+    settings: "Privacy settings",
+    essentialOnly: "Essential only",
+    allowOptional: "Allow optional",
+    optional:
+      "Listening works either way. You choose whether we measure release activity and campaigns.",
+    essential: "Essential storage",
+    essentialHelp:
+      "Keeps the site working and remembers your preferences. Always active.",
+    optionalMeasurement: "Optional measurement",
+    analyticsHelp:
+      "Measures visits, previews, and streaming link clicks on this site.",
+    marketingHelp:
+      "Shares eligible activity with Meta to measure advertising campaigns.",
+    saveChoices: "Save choices",
+    closeSettings: "Cancel",
     error:
-      "Browser measurement is off. Could not update queued server events; reconnect and toggle off again to retry.",
+      "Browser measurement is off. Reconnect and save your choices again to update queued server events.",
   },
   transaction: {
     recover: "Already purchased? Recover access",
@@ -541,10 +556,24 @@ export const spanish: SiteMessages = {
     contact: "Contacta a Jona Ferreira en Instagram",
     allow: "Permitir la medición de campañas con Meta",
     allowLanding: "Permitir estadísticas de las páginas de música",
+    bannerTitle: "Tus opciones de privacidad",
+    settings: "Ajustes de privacidad",
+    essentialOnly: "Solo lo esencial",
+    allowOptional: "Permitir lo opcional",
     optional:
-      "Es opcional. La música y las compras funcionan de cualquier forma.",
+      "Puedes escuchar música con cualquier opción. Tú decides si medimos la actividad en los lanzamientos y las campañas.",
+    essential: "Almacenamiento esencial",
+    essentialHelp:
+      "Mantiene el sitio en funcionamiento y recuerda tus preferencias. Siempre activo.",
+    optionalMeasurement: "Medición opcional",
+    analyticsHelp:
+      "Mide las visitas, los adelantos y los clics en enlaces de música en este sitio.",
+    marketingHelp:
+      "Comparte con Meta la actividad pertinente para medir campañas publicitarias.",
+    saveChoices: "Guardar preferencias",
+    closeSettings: "Cancelar",
     error:
-      "La medición del navegador está desactivada. No pudimos actualizar los eventos pendientes del servidor; vuelve a conectarte y desactívala otra vez para reintentar.",
+      "La medición del navegador está desactivada. Vuelve a conectarte y guarda tus preferencias para actualizar los eventos pendientes del servidor.",
   },
   transaction: {
     recover: "¿Ya compraste? Recupera tu acceso",

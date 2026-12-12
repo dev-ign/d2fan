@@ -497,8 +497,7 @@ img {
   margin: 20px 0 !important;
 }
 .consent-control input,
-.channel-control input,
-.privacy-controls input {
+.channel-control input {
   flex: none;
   width: 20px;
   height: 20px;
@@ -536,20 +535,6 @@ img {
   font-size: 13px;
   line-height: 1.6;
   margin: 18px 0;
-}
-.privacy-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 24px var(--gutter);
-  color: var(--bone-1);
-  font-size: 13px;
-  line-height: 1.6;
-}
-.privacy-controls label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 .recover-access {
   margin: 24px var(--gutter) 0;

@@ -17,12 +17,13 @@ const methods = {
 } satisfies Record<MetaEvent, "track" | "trackCustom">;
 
 type Pixel = ((...args: unknown[]) => void) & {
-  queue: unknown[][];
+  queue: IArguments[];
   loaded: boolean;
   version: string;
   disablePushState: boolean;
   push?: Pixel;
   callMethod?: (...args: unknown[]) => void;
+  getState?: () => { pixels?: { id: string }[] };
 };
 
 declare global {
@@ -33,76 +34,103 @@ declare global {
 }
 
 let active = false;
-let failed = false;
-let ownPixel: Pixel | undefined;
+let scriptFailed = false;
+let initRequested = false;
+let pendingScript: HTMLScriptElement | undefined;
 
-function initialize() {
-  const queue: unknown[][] = [];
+function createQueue() {
+  const queue: IArguments[] = [];
   const fbq: Pixel = Object.assign(
-    (...args: unknown[]) => {
-      if (fbq.callMethod) fbq.callMethod(...args);
-      else queue.push(args);
+    function () {
+      // Match the command entries in Meta's browser bootstrap.
+      // eslint-disable-next-line prefer-rest-params
+      const command = arguments;
+      if (fbq.callMethod) Reflect.apply(fbq.callMethod, fbq, command);
+      else queue.push(command);
     },
     { queue, loaded: true, version: "2.0", disablePushState: true },
   );
   fbq.push = fbq;
-  window.fbq = window._fbq = ownPixel = fbq;
-  fbq("consent", "revoke");
-  fbq("set", "autoConfig", false, runtime.pixelId);
-  fbq("init", runtime.pixelId);
+  window.fbq = window._fbq = fbq;
+  return fbq;
+}
 
-  const script = document.createElement("script");
-  script.src = "https://connect.facebook.net/en_US/fbevents.js";
-  script.async = true;
-  script.referrerPolicy = "no-referrer";
+function loadSdk(fbq: Pixel) {
+  if (fbq.callMethod || pendingScript) return;
+  const src = "https://connect.facebook.net/en_US/fbevents.js";
+  const existing = document.head.querySelector<HTMLScriptElement>(
+    `script[src="${src}"]`,
+  );
+  const script = existing ?? document.createElement("script");
+  pendingScript = script;
   script.addEventListener(
     "error",
     () => {
-      failed = true;
-      queue.length = 0;
+      scriptFailed = true;
+      initRequested = false;
+      active = false;
+      if (!fbq.callMethod && Array.isArray(fbq.queue)) fbq.queue.length = 0;
     },
     { once: true },
   );
-  document.head.append(script);
-  return fbq;
+  if (!existing) {
+    script.src = src;
+    script.async = true;
+    script.referrerPolicy = "no-referrer";
+    document.head.append(script);
+  }
 }
 
 export const metaPixel = {
   discardPendingEvents() {
     const fbq = window.fbq;
-    if (!fbq || fbq !== ownPixel || fbq.callMethod) return;
+    if (!fbq || fbq.callMethod || !Array.isArray(fbq.queue)) return;
     const setup = fbq.queue.filter(
       ([command]) => command !== "track" && command !== "trackCustom",
     );
     fbq.queue.splice(0, fbq.queue.length, ...setup);
   },
   revoke() {
-    if (!active) return;
+    if (!active) return false;
     active = false;
     try {
       const fbq = window.fbq;
-      if (fbq && fbq === ownPixel && !fbq.callMethod) {
-        // A slow or blocked SDK must not replay events after withdrawal.
-        const setup = fbq.queue.filter(
-          ([command]) => command === "set" || command === "init",
-        );
-        fbq.queue.splice(0, fbq.queue.length, ...setup);
-        fbq.queue.unshift(["consent", "revoke"]);
+      if (fbq && !fbq.callMethod && Array.isArray(fbq.queue)) {
+        // An SDK that arrives after withdrawal must not register or replay.
+        fbq.queue.length = 0;
+        initRequested = false;
+        fbq("consent", "revoke");
+        return true;
       }
       fbq?.("consent", "revoke");
     } catch {
       // The app's consent gate still blocks all later calls.
     }
+    return false;
   },
   track(event: MetaEvent, data: Record<string, MetaValue>, id?: string) {
-    if (!runtime.isProductionSite || !runtime.pixelConfigured || failed)
+    if (!runtime.isProductionSite || !runtime.pixelConfigured || scriptFailed)
       return false;
     try {
-      const fbq = window.fbq ?? initialize();
+      const fbq = window.fbq ?? createQueue();
+      if (!fbq.callMethod && !Array.isArray(fbq.queue)) return false;
       if (!active) {
         fbq("consent", "grant");
         active = true;
       }
+      if (!initRequested) {
+        // An init processed while revoked does not register this pixel.
+        const registered = fbq
+          .getState?.()
+          .pixels?.some(({ id }) => id === runtime.pixelId);
+        if (!registered) {
+          fbq.disablePushState = true;
+          fbq("set", "autoConfig", false, runtime.pixelId);
+          fbq("init", runtime.pixelId);
+        }
+        initRequested = true;
+      }
+      loadSdk(fbq);
       fbq(methods[event], event, data, { eventID: id ?? crypto.randomUUID() });
       return true;
     } catch {

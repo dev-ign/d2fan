@@ -24,7 +24,8 @@ function visit(pathname: string, search = "", hash = "", language = "en") {
   );
 }
 
-const queued = () => window.fbq?.queue ?? [];
+const queued = () =>
+  (window.fbq?.queue ?? []).map((entry) => Array.from(entry));
 const queuedEvents = () =>
   queued()
     .filter(([method]) => method === "track" || method === "trackCustom")
@@ -62,11 +63,13 @@ it("loads one asynchronous Pixel after Meta consent and deduplicates release vie
   expect(sdk()).toHaveProperty("async", true);
   expect(window.fbq?.disablePushState).toBe(true);
   expect(location.search).toBe(`?fbclid=${clickId}`);
+  expect(Object.prototype.toString.call(window.fbq?.queue[0])).toBe(
+    "[object Arguments]",
+  );
   expect(queued()).toEqual([
-    ["consent", "revoke"],
+    ["consent", "grant"],
     ["set", "autoConfig", false, runtime.pixelId],
     ["init", runtime.pixelId],
-    ["consent", "grant"],
     [
       "track",
       "PageView",
@@ -113,6 +116,35 @@ it("loads one asynchronous Pixel after Meta consent and deduplicates release vie
   expect(api).not.toHaveBeenCalled();
 });
 
+it("initializes the configured pixel when the Meta SDK is already present but unregistered", async () => {
+  const handle = vi.fn();
+  window.fbq = Object.assign(handle, {
+    callMethod: handle,
+    getState: () => ({ pixels: [] }),
+    queue: [],
+    loaded: true,
+    version: "2.0",
+    disablePushState: false,
+  });
+  visit("/music/cafe");
+  await analytics.setConsent(true);
+  visit("/music/cafe", "", "", "es");
+  expect(sdk()).toBeNull();
+  expect(handle.mock.calls.slice(0, 3)).toEqual([
+    ["consent", "grant"],
+    ["set", "autoConfig", false, runtime.pixelId],
+    ["init", runtime.pixelId],
+  ]);
+  expect(
+    handle.mock.calls.filter(([command]) => command === "init"),
+  ).toHaveLength(1);
+  expect(
+    handle.mock.calls
+      .filter(([command]) => command === "track")
+      .map(([, event]) => event),
+  ).toEqual(["PageView", "ViewContent"]);
+});
+
 it("blocks private fragments, missing Pixel configuration and preview environments", async () => {
   visit("/music/cafe", "", "#confirm=private-token");
   await analytics.setConsent(true);
@@ -140,13 +172,21 @@ it("withdraws Meta consent and drops unsent Pixel events without interrupting li
   expect(queuedEvents()).toEqual(["PageView", "ViewContent"]);
   await analytics.setConsent(false);
   expect(queuedEvents()).toEqual([]);
-  expect(queued().at(-1)).toEqual(["consent", "revoke"]);
+  expect(queued()).toEqual([["consent", "revoke"]]);
   expect(location.search).toBe("");
   expect(analytics.track("MusicPreviewStarted")).toBe(false);
 
   await analytics.setConsent(true);
   expect(sdk()).toBe(script);
+  expect(queued().slice(0, 4)).toEqual([
+    ["consent", "revoke"],
+    ["consent", "grant"],
+    ["set", "autoConfig", false, runtime.pixelId],
+    ["init", runtime.pixelId],
+  ]);
+  expect(queuedEvents()).toEqual(["PageView", "ViewContent"]);
   script?.dispatchEvent(new Event("error"));
+  expect(queued()).toEqual([]);
   expect(analytics.track("MusicPreviewStarted")).toBe(false);
   expect(() => analytics.trackStreaming(cafe, "spotify")).not.toThrow();
 });

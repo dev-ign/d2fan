@@ -1,42 +1,154 @@
+import { useRef, useState } from "react";
 import { useLocale } from "../../hooks/useLocale";
-import { useState } from "react";
 import { analytics } from "../../services/analytics";
+import "./privacy-controls.css";
+
+type Choices = { landing: boolean; marketing: boolean };
+
 export function PrivacyControls() {
-  const { t } = useLocale();
-  const [allowed, setAllowed] = useState(analytics.allowed);
-  const [landingAllowed, setLandingAllowed] = useState(
-    analytics.landingAllowed,
-  );
+  const {
+    t: { privacy },
+  } = useLocale();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [decided, setDecided] = useState(analytics.hasConsentChoice);
+  const [choices, setChoices] = useState<Choices>({
+    landing: false,
+    marketing: false,
+  });
+  const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  async function change(value: boolean) {
-    setAllowed(value);
-    const success = await analytics.setConsent(value);
-    setFailed(!success);
+
+  function openSettings() {
+    setChoices({
+      landing: analytics.landingAllowed(),
+      marketing: analytics.allowed(),
+    });
+    dialog.current?.showModal();
   }
+
+  async function save(next: Choices, fromSettings = false) {
+    setSaving(true);
+    setDecided(true);
+    if (!next.landing) analytics.setLandingConsent(false);
+    const marketingSaved = analytics.setConsent(next.marketing);
+    if (next.landing) analytics.setLandingConsent(true);
+    const success = await marketingSaved;
+    setFailed(!success);
+    setSaving(false);
+    if (success && fromSettings) dialog.current?.close();
+  }
+
   return (
     <div className="privacy-controls">
-      <label>
-        <input
-          type="checkbox"
-          checked={landingAllowed}
-          onChange={(event) => {
-            const value = event.target.checked;
-            setLandingAllowed(value);
-            analytics.setLandingConsent(value);
-          }}
-        />{" "}
-        {t.privacy.allowLanding}
-      </label>
-      <label>
-        <input
-          type="checkbox"
-          checked={allowed}
-          onChange={(e) => void change(e.target.checked)}
-        />{" "}
-        {t.privacy.allow}
-      </label>
-      <span>{t.privacy.optional}</span>
-      <p role="status">{failed ? t.privacy.error : ""}</p>
+      <button
+        type="button"
+        className="privacy-text-button"
+        onClick={openSettings}
+      >
+        {privacy.settings}
+      </button>
+      {!decided && (
+        <aside
+          className="privacy-banner"
+          aria-labelledby="privacy-banner-title"
+        >
+          <h2 id="privacy-banner-title">{privacy.bannerTitle}</h2>
+          <p>{privacy.optional}</p>
+          <div className="privacy-actions">
+            <button
+              type="button"
+              className="button button--outline"
+              onClick={() => void save({ landing: false, marketing: false })}
+            >
+              {privacy.essentialOnly}
+            </button>
+            <button
+              type="button"
+              className="button button--outline"
+              onClick={() => void save({ landing: true, marketing: true })}
+            >
+              {privacy.allowOptional}
+            </button>
+            <button
+              type="button"
+              className="privacy-text-button"
+              onClick={openSettings}
+            >
+              {privacy.settings}
+            </button>
+          </div>
+        </aside>
+      )}
+      <p className="privacy-status" role="status">
+        {failed ? privacy.error : ""}
+      </p>
+      <dialog
+        className="privacy-settings"
+        ref={dialog}
+        aria-labelledby="privacy-settings-title"
+      >
+        <h2 id="privacy-settings-title">{privacy.settings}</h2>
+        <p>{privacy.optional}</p>
+        <div className="privacy-essential">
+          <strong>{privacy.essential}</strong>
+          <span>{privacy.essentialHelp}</span>
+        </div>
+        <fieldset className="privacy-options" disabled={saving}>
+          <legend className="sr-only">{privacy.optionalMeasurement}</legend>
+          <label>
+            <input
+              type="checkbox"
+              checked={choices.landing}
+              aria-describedby="privacy-analytics-description"
+              onChange={(event) =>
+                setChoices({ ...choices, landing: event.target.checked })
+              }
+            />
+            <span>
+              <strong>{privacy.allowLanding}</strong>
+              <small id="privacy-analytics-description">
+                {privacy.analyticsHelp}
+              </small>
+            </span>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={choices.marketing}
+              aria-describedby="privacy-marketing-description"
+              onChange={(event) =>
+                setChoices({ ...choices, marketing: event.target.checked })
+              }
+            />
+            <span>
+              <strong>{privacy.allow}</strong>
+              <small id="privacy-marketing-description">
+                {privacy.marketingHelp}
+              </small>
+            </span>
+          </label>
+        </fieldset>
+        <p className="privacy-status" role="status">
+          {failed ? privacy.error : ""}
+        </p>
+        <div className="privacy-actions">
+          <button
+            type="button"
+            className="button button--outline"
+            onClick={() => dialog.current?.close()}
+          >
+            {privacy.closeSettings}
+          </button>
+          <button
+            type="button"
+            className="button button--bone"
+            disabled={saving}
+            onClick={() => void save(choices, true)}
+          >
+            {privacy.saveChoices}
+          </button>
+        </div>
+      </dialog>
     </div>
   );
 }
