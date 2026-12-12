@@ -149,6 +149,16 @@ function setLandingConsent(value: boolean) {
 export const analytics = {
   allowed: () => consent,
   landingAllowed: landingAnalytics.allowed,
+  hasConsentChoice() {
+    try {
+      return [metaConsentKey, landingConsentKey].every((key) => {
+        const value = localStorage.getItem(key);
+        return value === "yes" || value === "no";
+      });
+    } catch {
+      return false;
+    }
+  },
   setLandingConsent(value: boolean) {
     rememberPreference(landingConsentKey, value);
     setLandingConsent(value);

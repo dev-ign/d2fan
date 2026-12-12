@@ -1,0 +1,112 @@
+.privacy-text-button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--bone-0);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+}
+
+.privacy-banner,
+.privacy-settings {
+  max-block-size: calc(100dvh - 32px);
+  padding: clamp(16px, 4vw, 24px);
+  overflow: auto;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-surface);
+  background: var(--ink-2);
+  color: var(--bone-0);
+  text-align: start;
+}
+
+.privacy-banner {
+  position: fixed;
+  z-index: 50;
+  inset-inline-start: max(12px, env(safe-area-inset-left));
+  inset-block-end: max(12px, env(safe-area-inset-bottom));
+  width: min(calc(100% - 24px), 35rem);
+}
+
+.privacy-settings {
+  width: min(calc(100% - 24px), 32rem);
+  margin: auto;
+}
+
+.privacy-settings::backdrop {
+  background: rgb(0 0 0 / 72%);
+}
+
+.privacy-controls h2 {
+  margin: 0;
+  font: 800 36px/0.95 var(--font-display);
+  text-transform: uppercase;
+}
+
+.privacy-banner > p,
+.privacy-settings > p {
+  margin: 10px 0 14px;
+  color: var(--bone-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.privacy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.privacy-actions .button {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  line-height: 1.2;
+}
+
+.privacy-essential,
+.privacy-options label {
+  padding-block: 12px;
+  border-top: 1px solid var(--line-hairline);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.privacy-options {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.privacy-options label {
+  display: flex;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.privacy-options input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--lime-support);
+}
+
+.privacy-essential span,
+.privacy-options small {
+  display: block;
+  margin-block-start: 4px;
+  color: var(--bone-soft);
+  font-size: 13px;
+}
+
+.privacy-controls .privacy-status {
+  color: var(--red-text);
+  font-size: 13px;
+}
+
+.privacy-status:empty {
+  display: none;
+}
