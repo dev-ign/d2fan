@@ -29,6 +29,34 @@
   width: min(calc(100% - 24px), 35rem);
 }
 
+@media (max-width: 480px) {
+  .privacy-banner {
+    padding-block: 12px;
+  }
+
+  .privacy-controls .privacy-banner h2 {
+    font-size: 26px;
+  }
+
+  .privacy-controls .privacy-banner > p {
+    margin-block: 8px;
+  }
+
+  .privacy-banner .privacy-actions {
+    row-gap: 4px;
+  }
+}
+
+@media (max-width: 375px), (max-width: 480px) and (max-height: 840px) {
+  .privacy-banner {
+    /* Let the prompt scroll away while leaving the listening controls reachable. */
+    position: absolute;
+    z-index: 35;
+    inset-block: calc(var(--header-height) + 8px) auto;
+    max-block-size: min(18rem, calc(100dvh - var(--header-height) - 24px));
+  }
+}
+
 .privacy-settings {
   width: min(calc(100% - 24px), 32rem);
   margin: auto;
