@@ -5,7 +5,7 @@ import "./privacy-controls.css";
 
 type Choices = { landing: boolean; marketing: boolean };
 
-export function PrivacyControls() {
+export function usePrivacyControls() {
   const {
     t: { privacy },
   } = useLocale();
@@ -38,7 +38,37 @@ export function PrivacyControls() {
     if (success && fromSettings) dialog.current?.close();
   }
 
-  return (
+  const banner = !decided && (
+    <aside className="privacy-banner" aria-labelledby="privacy-banner-title">
+      <h2 id="privacy-banner-title">{privacy.bannerTitle}</h2>
+      <p>{privacy.optional}</p>
+      <div className="privacy-actions">
+        <button
+          type="button"
+          className="button button--outline"
+          onClick={() => void save({ landing: false, marketing: false })}
+        >
+          {privacy.essentialOnly}
+        </button>
+        <button
+          type="button"
+          className="button button--outline"
+          onClick={() => void save({ landing: true, marketing: true })}
+        >
+          {privacy.allowOptional}
+        </button>
+        <button
+          type="button"
+          className="privacy-text-button"
+          onClick={openSettings}
+        >
+          {privacy.settings}
+        </button>
+      </div>
+    </aside>
+  );
+
+  const settings = (
     <div className="privacy-controls">
       <button
         type="button"
@@ -47,38 +77,6 @@ export function PrivacyControls() {
       >
         {privacy.settings}
       </button>
-      {!decided && (
-        <aside
-          className="privacy-banner"
-          aria-labelledby="privacy-banner-title"
-        >
-          <h2 id="privacy-banner-title">{privacy.bannerTitle}</h2>
-          <p>{privacy.optional}</p>
-          <div className="privacy-actions">
-            <button
-              type="button"
-              className="button button--outline"
-              onClick={() => void save({ landing: false, marketing: false })}
-            >
-              {privacy.essentialOnly}
-            </button>
-            <button
-              type="button"
-              className="button button--outline"
-              onClick={() => void save({ landing: true, marketing: true })}
-            >
-              {privacy.allowOptional}
-            </button>
-            <button
-              type="button"
-              className="privacy-text-button"
-              onClick={openSettings}
-            >
-              {privacy.settings}
-            </button>
-          </div>
-        </aside>
-      )}
       <p className="privacy-status" role="status">
         {failed ? privacy.error : ""}
       </p>
@@ -151,4 +149,6 @@ export function PrivacyControls() {
       </dialog>
     </div>
   );
+
+  return { banner, settings };
 }

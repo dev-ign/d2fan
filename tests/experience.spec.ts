@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, rejectOptionalTracking, test } from "./fixtures";
 import { platformNames, streamingPlatforms } from "../src/config/streaming";
 import { releases as catalog } from "../src/data/content";
 const releases = catalog.filter(
@@ -181,6 +181,7 @@ test("SayYouLuvMe landing shares the campaign and preserves optional signup cons
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${route}?${incoming}`);
+  await rejectOptionalTracking(page);
   const title = page.getByRole("heading", { name: "SayYouLuvMe", exact: true });
   await expect(title).toBeVisible();
   await expect(title).toHaveCSS("text-transform", "none");
@@ -256,6 +257,7 @@ test("SayYouLuvMe landing shares the campaign and preserves optional signup cons
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem("jona:locale", "es"));
   await page.goto(route);
+  await expect(page.locator(".privacy-banner")).toHaveCount(0);
   await expect(page.locator(".release-date time")).toHaveText(
     "27 de noviembre de 2026",
   );
@@ -825,6 +827,11 @@ test("optional tracking choices can be rejected, customized, and withdrawn", asy
   await banner.getByRole("button", { name: "Essential only" }).click();
   await expect(banner).toBeHidden();
   await page.reload();
+  await expect(banner).toBeHidden();
+  expect(await preferences()).toEqual(["no", "no"]);
+
+  await page.goto("/");
+  await expect(page.getByRole("contentinfo")).toBeVisible();
   await expect(banner).toBeHidden();
   expect(await preferences()).toEqual(["no", "no"]);
 

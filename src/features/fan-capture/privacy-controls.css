@@ -11,9 +11,6 @@
 
 .privacy-banner,
 .privacy-settings {
-  max-block-size: calc(100dvh - 32px);
-  padding: clamp(16px, 4vw, 24px);
-  overflow: auto;
   border: 1px solid var(--line-control);
   border-radius: var(--radius-surface);
   background: var(--ink-2);
@@ -22,44 +19,72 @@
 }
 
 .privacy-banner {
-  position: fixed;
-  z-index: 50;
-  inset-inline-start: max(12px, env(safe-area-inset-left));
-  inset-block-end: max(12px, env(safe-area-inset-bottom));
-  width: min(calc(100% - 24px), 35rem);
+  /* Each route already reserves the fixed header's height above its content. */
+  --notice-top: calc(
+    max(var(--nav-inset), env(safe-area-inset-top)) + var(--nav-height) +
+      var(--nav-inset)
+  );
+  position: relative;
+  z-index: 1;
+  width: min(
+    1120px,
+    100% - 2 * max(16px, env(safe-area-inset-left), env(safe-area-inset-right))
+  );
+  margin: var(--notice-top) auto calc(-1 * var(--header-height));
+  padding: 12px 16px;
+  scroll-margin-top: var(--notice-top);
+  scroll-snap-align: start;
 }
 
-@media (max-width: 480px) {
+.privacy-banner h2 {
+  margin: 0;
+  font: 800 26px/1 var(--font-display);
+  text-transform: uppercase;
+}
+
+.privacy-banner > p {
+  margin: 6px 0 0;
+  color: var(--bone-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+@media (min-width: 900px) {
   .privacy-banner {
-    padding-block: 12px;
-  }
-
-  .privacy-controls .privacy-banner h2 {
-    font-size: 26px;
-  }
-
-  .privacy-controls .privacy-banner > p {
-    margin-block: 8px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 24px;
   }
 
   .privacy-banner .privacy-actions {
-    row-gap: 4px;
+    grid-area: 1 / 2 / 3;
   }
 }
 
-@media (max-width: 375px), (max-width: 480px) and (max-height: 840px) {
-  .privacy-banner {
-    /* Let the prompt scroll away while leaving the listening controls reachable. */
-    position: absolute;
-    z-index: 35;
-    inset-block: calc(var(--header-height) + 8px) auto;
-    max-block-size: min(18rem, calc(100dvh - var(--header-height) - 24px));
+@media (max-width: 899px) {
+  .privacy-banner .privacy-actions {
+    margin-top: 8px;
+    gap: 4px 8px;
+  }
+}
+
+@media (max-width: 500px) {
+  .privacy-banner .privacy-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .privacy-banner .privacy-text-button {
+    grid-column: 1 / -1;
   }
 }
 
 .privacy-settings {
   width: min(calc(100% - 24px), 32rem);
+  max-block-size: calc(100dvh - 32px);
   margin: auto;
+  padding: clamp(16px, 4vw, 24px);
+  overflow: auto;
 }
 
 .privacy-settings::backdrop {
@@ -72,7 +97,6 @@
   text-transform: uppercase;
 }
 
-.privacy-banner > p,
 .privacy-settings > p {
   margin: 10px 0 14px;
   color: var(--bone-soft);

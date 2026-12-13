@@ -1,4 +1,22 @@
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
+
+export async function rejectOptionalTracking(page: Page) {
+  const banner = page.getByRole("complementary", {
+    name: /^(Your privacy choices|Tus opciones de privacidad)$/,
+  });
+  const rejected = await page.evaluate(
+    () =>
+      localStorage.getItem("jona:landingMeasurement") === "no" &&
+      localStorage.getItem("jona:measurement") === "no",
+  );
+  if (!rejected) {
+    await banner
+      .getByRole("button", { name: /^(Essential only|Solo lo esencial)$/ })
+      .click();
+  }
+  await expect(banner).toBeHidden();
+}
+
 // Legacy regressions exercise the English UI as a returning listener. Fresh
 // Spanish-first behavior and locale switching are covered in localization.spec.
 export const test = base.extend({
