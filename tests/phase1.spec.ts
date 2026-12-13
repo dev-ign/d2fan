@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, rejectOptionalTracking } from "./fixtures";
 import { mkdir } from "node:fs/promises";
 import { expectResponsiveLayout } from "./helpers/responsive-layout";
 const capture = {
@@ -191,6 +191,7 @@ test("network failure keeps input and expired/invalid recovery is honest", async
   await page.getByRole("button", { name: "OPEN MY DOWNLOAD" }).click();
   await expect(page.getByText(/This link has expired/)).toBeVisible();
   await page.keyboard.press("Escape");
+  await rejectOptionalTracking(page);
   await page
     .getByRole("button", { name: "Already purchased? Recover access" })
     .click();
@@ -354,6 +355,7 @@ test("disabled capture and recovery are truthful in English and Spanish without 
       locale,
     );
     await page.reload();
+    await rejectOptionalTracking(page);
     const copy =
       locale === "en"
         ? {

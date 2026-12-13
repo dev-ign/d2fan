@@ -11,7 +11,7 @@ import {
 } from "react-router-dom";
 import { catalog, runtime } from "../config/runtime";
 import { TransactionExperience } from "../features/checkout/TransactionExperience";
-import { PrivacyControls } from "../features/fan-capture/PrivacyControls";
+import { usePrivacyControls } from "../features/fan-capture/PrivacyControls";
 import { PrivacyPage } from "../features/fan-capture/PrivacyPage";
 import { attribution } from "../services/attribution";
 import { analytics } from "../services/analytics";
@@ -104,6 +104,7 @@ function AppShell() {
   useRouteScroll();
   const { t, locale } = useLocale();
   const serverTime = useReleaseClock();
+  const privacy = usePrivacyControls();
   const releaseSlug = releaseRoute?.params.slug;
   const release = releases.find((item) => item.slug === releaseSlug);
   const landingRelease =
@@ -158,6 +159,7 @@ function AppShell() {
           setSupportItem("tip");
         }}
       />
+      {privacy.banner}
       <Routes>
         <Route
           path="/"
@@ -194,7 +196,7 @@ function AppShell() {
             setSupportItem("tip");
           }}
         />
-        <PrivacyControls />
+        {privacy.settings}
         <Link className="footer-privacy-link" to="/privacy">
           {t.privacy.title}
         </Link>

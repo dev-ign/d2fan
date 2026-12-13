@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, rejectOptionalTracking, test } from "./fixtures";
 import { platformNames, streamingPlatforms } from "../src/config/streaming";
 import { releases as catalog } from "../src/data/content";
 const releases = catalog.filter(
@@ -181,6 +181,7 @@ test("SayYouLuvMe landing shares the campaign and preserves optional signup cons
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${route}?${incoming}`);
+  await rejectOptionalTracking(page);
   const title = page.getByRole("heading", { name: "SayYouLuvMe", exact: true });
   await expect(title).toBeVisible();
   await expect(title).toHaveCSS("text-transform", "none");
@@ -256,6 +257,7 @@ test("SayYouLuvMe landing shares the campaign and preserves optional signup cons
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem("jona:locale", "es"));
   await page.goto(route);
+  await expect(page.locator(".privacy-banner")).toHaveCount(0);
   await expect(page.locator(".release-date time")).toHaveText(
     "27 de noviembre de 2026",
   );
@@ -790,6 +792,63 @@ test("Shorty listening fits a small Spanish viewport", async ({ page }) => {
     page.getByRole("button", { name: "Reproducir adelanto" }),
   ).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("optional tracking choices can be rejected, customized, and withdrawn", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/music/cafe");
+  const banner = page.getByRole("complementary", {
+    name: "Your privacy choices",
+  });
+  await expect(banner).toBeVisible();
+  const preferences = () =>
+    page.evaluate(() => [
+      localStorage.getItem("jona:landingMeasurement"),
+      localStorage.getItem("jona:measurement"),
+    ]);
+  expect(await preferences()).toEqual([null, null]);
+  await banner.getByRole("button", { name: "Privacy settings" }).click();
+  const dialog = page.getByRole("dialog", { name: "Privacy settings" });
+  const landing = dialog.getByRole("checkbox", {
+    name: "Allow landing page analytics",
+  });
+  const marketing = dialog.getByRole("checkbox", {
+    name: "Allow campaign measurement with Meta",
+  });
+  await expect(landing).not.toBeChecked();
+  await expect(marketing).not.toBeChecked();
+  await landing.check();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(await preferences()).toEqual([null, null]);
+
+  await banner.getByRole("button", { name: "Essential only" }).click();
+  await expect(banner).toBeHidden();
+  await page.reload();
+  await expect(banner).toBeHidden();
+  expect(await preferences()).toEqual(["no", "no"]);
+
+  await page.goto("/");
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await expect(banner).toBeHidden();
+  expect(await preferences()).toEqual(["no", "no"]);
+
+  const footerSettings = page
+    .getByRole("contentinfo")
+    .getByRole("button", { name: "Privacy settings" });
+  await footerSettings.click();
+  await marketing.check();
+  await dialog.getByRole("button", { name: "Save choices" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await preferences()).toEqual(["no", "yes"]);
+
+  await footerSettings.click();
+  await marketing.uncheck();
+  await dialog.getByRole("button", { name: "Save choices" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await preferences()).toEqual(["no", "no"]);
 });
 
 test("signup and footer links open the privacy policy in the current language", async ({

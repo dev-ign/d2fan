@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
+import { rejectOptionalTracking } from "./fixtures";
 const output = "artifacts/qa-bilingual";
 async function switchLocale(page: Page, locale: "es" | "en") {
   await page.locator(".language-trigger").click();
@@ -24,6 +25,7 @@ test("Spanish first, neutral globe, accessible selection, persistence and metada
   const trigger = page.locator(".language-trigger");
   const color = await trigger.evaluate((e) => getComputedStyle(e).color);
   await expect(trigger).toHaveAccessibleName("Cambiar idioma");
+  await rejectOptionalTracking(page);
   await trigger.focus();
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("menuitemradio", { name: /ES/ })).toBeFocused();
@@ -45,6 +47,7 @@ test("Spanish first, neutral globe, accessible selection, persistence and metada
   );
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator(".privacy-banner")).toHaveCount(0);
   await page.locator(".featured-card").click();
   await expect(page.locator("#release-title")).toHaveText("SayYouLuvMe");
   await expect(page.locator(".release-artist")).toHaveText(
@@ -59,6 +62,7 @@ test("Spanish first, neutral globe, accessible selection, persistence and metada
   await expect(page).toHaveURL("/music/sayyouluvme");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(page.locator(".privacy-banner")).toHaveCount(0);
   await trigger.click();
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
@@ -71,6 +75,39 @@ test("Spanish first, neutral globe, accessible selection, persistence and metada
   await page.evaluate(() => localStorage.removeItem("jona:locale"));
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
+});
+
+test("undecided visitors can use featured music, recovery and mobile discovery", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const banner = page.getByRole("complementary", {
+    name: "Tus opciones de privacidad",
+  });
+  await expect(banner).toBeInViewport();
+  await page.locator(".featured-card").click();
+  await expect(page).toHaveURL("/music/sayyouluvme");
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const name of ["Solo lo esencial", "Permitir lo opcional"]) {
+    const action = banner.getByRole("button", { name });
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await action.click({ trial: true });
+  }
+  await page
+    .getByRole("button", { name: "Reproducir adelanto" })
+    .click({ trial: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("link", { name: "Explora más música" }).click();
+  await expect(page).toHaveURL("/#music");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page
+    .getByRole("button", { name: "¿Ya compraste? Recupera tu acceso" })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Recupera tu acceso al archivo" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(banner).toBeVisible();
 });
 
 test("gallery preserves two original views and appends all three portraits with dynamic count and input methods", async ({

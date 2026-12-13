@@ -69,7 +69,10 @@ function exposeClickId(current: Page) {
 }
 
 function revokeMeta() {
-  metaPixel.revoke();
+  if (metaPixel.revoke() && page) {
+    page.metaView = false;
+    page.metaReleaseView = false;
+  }
   if (page?.clickId && location.search === `?fbclid=${page.clickId}`)
     replaceQuery("");
   if (page) page.clickId = undefined;
@@ -95,7 +98,7 @@ function releaseDetails(release: MusicRelease) {
 function trackPageViews() {
   const current = activePage();
   if (!current) {
-    metaPixel.revoke();
+    revokeMeta();
     return;
   }
   const { release, language } = current;
@@ -146,6 +149,16 @@ function setLandingConsent(value: boolean) {
 export const analytics = {
   allowed: () => consent,
   landingAllowed: landingAnalytics.allowed,
+  hasConsentChoice() {
+    try {
+      return [metaConsentKey, landingConsentKey].every((key) => {
+        const value = localStorage.getItem(key);
+        return value === "yes" || value === "no";
+      });
+    } catch {
+      return false;
+    }
+  },
   setLandingConsent(value: boolean) {
     rememberPreference(landingConsentKey, value);
     setLandingConsent(value);

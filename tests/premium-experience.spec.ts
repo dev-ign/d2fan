@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, rejectOptionalTracking, test } from "./fixtures";
 import { mkdir } from "node:fs/promises";
 
 test.beforeAll(async () => {
@@ -15,6 +15,7 @@ test("hero invitation, integrated socials and floating navigation fit the two pr
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto("/");
+    await rejectOptionalTracking(page);
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator(".hero-bio-secondary")).toHaveCount(0);
     await expect(page.locator(".hero .social-strip")).toHaveCount(1);
@@ -280,6 +281,7 @@ test("mobile release pages put listening in view and keep forms reachable on sho
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto("/music/accion");
+    await rejectOptionalTracking(page);
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator(".release-artwork img")).toBeVisible();
     const listen = await page
@@ -314,6 +316,7 @@ test("proximity snapping respects reduced motion, short windows, forms and the u
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
+  await rejectOptionalTracking(page);
   await expect
     .poll(() =>
       page.evaluate(
