@@ -43,6 +43,11 @@ class FakeAudio extends EventTarget {
     super();
     FakeAudio.instances.push(this);
   }
+  error: MediaError | null = null;
+  load() {
+    this.error = null;
+    this.paused = true;
+  }
   get src() {
     return this.source;
   }
@@ -161,7 +166,11 @@ describe("shared audio provider", () => {
       ),
     );
     expect(track).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("play action"));
+    const element = FakeAudio.instances[0];
+    element.error = { code: 4 } as MediaError;
+    element.paused = false;
+    fireEvent.click(screen.getByText("toggle"));
+    expect(element.error).toBeNull();
     await waitFor(() =>
       expect(screen.getByTestId("audio-state")).toHaveTextContent(
         "accion:playing",

@@ -200,7 +200,13 @@ test("the catalog serves unique release-specific HTTPS links across both lookups
   }
 });
 
-test("streaming links reject wrong origins and credentials", () => {
+test("streaming links reject non-HTTPS schemes, wrong origins and credentials", () => {
+  expect(
+    getStreamingLinks({
+      ...releases[0],
+      streamingLinks: { spotify: "blob:https://open.spotify.com/example" },
+    }),
+  ).toEqual([]);
   expect(
     getStreamingLinks({
       ...releases.find((release) => release.slug === "shorty")!,

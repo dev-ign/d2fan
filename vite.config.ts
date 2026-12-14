@@ -1,9 +1,67 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import type { Connect } from "vite";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { releases } from "./src/data/content";
 import { getReleaseMetadata } from "./src/data/releaseMetadata";
 import { spanish } from "./src/i18n/site";
+
+// Vite doesn't execute Vercel functions. Only the published 30s clip may
+// cross the source-media boundary, even if the local file is replaced.
+function installLocalPreview({ middlewares }: { middlewares: Connect.Server }) {
+  const release = releases.find(({ slug }) => slug === "sayyouluvme");
+  middlewares.use(async (request, response, next) => {
+    if (request.url?.split("?")[0] !== "/api/sayyouluvme-preview")
+      return next();
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    if (
+      !["GET", "HEAD"].includes(request.method ?? "") ||
+      !release?.publishAt ||
+      !(Date.now() >= Date.parse(release.publishAt))
+    ) {
+      response.writeHead(404).end();
+      return;
+    }
+    const audio = await readFile(
+      "source-media/sayyouluvme/sayyouluvme-preview-30s.m4a",
+    ).catch(() => null);
+    if (
+      !audio ||
+      createHash("sha256").update(audio).digest("hex") !==
+        "8a2a19629eb942b5ec2d352453fdd068a92a792902964d7357ce6503b2e6b0a7"
+    ) {
+      response.writeHead(404).end();
+      return;
+    }
+    const range = request.headers.range;
+    const match = range?.match(/^bytes=(\d*)-(\d*)$/);
+    const size = audio.length;
+    const start =
+      match && !match[1]
+        ? Math.max(0, size - Number(match[2]))
+        : Number(match?.[1] || 0);
+    const end =
+      match?.[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+    if ((range && !match) || start > end) {
+      response.writeHead(416, { "Content-Range": `bytes */${size}` }).end();
+      return;
+    }
+    if (range)
+      response.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
+    response.writeHead(range ? 206 : 200, {
+      "Content-Type": "audio/mp4",
+      "Accept-Ranges": "bytes",
+      "Content-Length": end - start + 1,
+      "X-Content-Type-Options": "nosniff",
+    });
+    response.end(
+      request.method === "HEAD" ? undefined : audio.subarray(start, end + 1),
+    );
+  });
+}
 
 const escapeHtml = (value: string) =>
   value
@@ -14,6 +72,11 @@ const escapeHtml = (value: string) =>
 
 export default defineConfig({
   plugins: [
+    {
+      name: "local-sayyouluvme-preview",
+      configureServer: installLocalPreview,
+      configurePreviewServer: installLocalPreview,
+    },
     react(),
     tailwindcss(),
     {

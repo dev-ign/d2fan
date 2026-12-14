@@ -1080,12 +1080,12 @@ html[data-experience="home"] {
 .release-page-grid {
   display: grid;
   grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(40px, 6vw, 88px);
+  grid-template-rows: min-content auto;
+  align-items: start;
+  column-gap: clamp(40px, 6vw, 88px);
 }
-.release-artwork {
-  width: min(100%, 54svh);
-  justify-self: center;
+.release-media {
+  grid-row: span 2;
 }
 .release-artwork img {
   width: 100%;
@@ -1114,17 +1114,13 @@ html[data-experience="home"] {
   line-height: 1.4;
   color: var(--bone-1);
 }
-.release-page-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-}
 .release-share {
-  margin: 12px 0;
+  margin: var(--space-6) 0 var(--space-2);
 }
 .release-share .button {
-  max-width: 100%;
+  width: 100%;
+  padding-inline: 8px;
+  border-radius: var(--radius-control);
 }
 .release-share-status {
   margin: 8px 0 0;
@@ -1148,70 +1144,122 @@ html[data-experience="home"] {
   margin-top: 18px;
 }
 .stream-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: inherit;
-  gap: 6px;
+  display: grid;
+  gap: 8px;
 }
 .stream-links .stream-link {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 10px 18px;
   border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
+  background: var(--glass-surface);
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
-.stream-links .stream-link:hover,
-.stream-links .stream-link:focus-visible {
-  background: var(--state-hover);
+.stream-links .stream-logo {
+  width: 28px;
+  height: 28px;
+  flex: none;
 }
-.stream-tooltip {
-  position: absolute;
-  z-index: 1;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  translate: -50% 0;
-  padding: 3px 8px;
+.stream-links
+  .stream-logo:is(
+    [data-platform="appleMusic"],
+    [data-platform="amazonMusic"],
+    [data-platform="tidal"]
+  ) {
+  padding: 2px;
+}
+.stream-links .stream-logo[data-platform="spotify"] {
+  background: #000;
+  border-radius: 50%;
+  object-fit: contain;
+}
+.stream-links .stream-link img:last-child {
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+}
+.stream-links .stream-link:is(:hover, :focus-visible) {
+  background: var(--ink-3);
+  border-color: var(--bone-1);
+}
+.stream-links .stream-link:active {
+  background: var(--ink-0);
+  border-color: var(--bone-0);
+}
+.release-preview {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  margin-top: 12px;
+  padding: 8px 16px;
+  column-gap: 12px;
   border-radius: var(--radius-control);
-  background: var(--ink-2);
-  color: var(--bone-0);
-  font-size: 11px;
-  line-height: 1.4;
-  white-space: nowrap;
-  visibility: hidden;
-  opacity: 0;
-  transition: opacity var(--duration-feedback);
-}
-.stream-tooltip[data-visible="true"] {
-  visibility: visible;
-  opacity: 1;
-}
-.stream-tooltip::after {
-  /* Keep the tooltip reachable when the pointer crosses the gap. */
-  position: absolute;
-  inset: 100% 0 auto;
-  height: 9px;
-  content: "";
-}
-@media (prefers-reduced-motion: reduce) {
-  .stream-tooltip {
-    transition: none;
-  }
+  background: var(--glass-surface);
 }
 .preview-action {
-  display: inline-flex;
+  grid-area: 1 / 1;
+  display: flex;
+  padding-bottom: 8px;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   min-height: 44px;
-  padding: 8px 0;
-  border: 0;
-  background: transparent;
-  color: var(--bone-soft);
-  font-size: 12px;
+  text-align: left;
+  font-size: 14px;
 }
-.preview-action:hover {
+.preview-action::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+.preview-icon {
+  display: grid;
+  margin-bottom: -8px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  background: var(--bone-0);
+  color: var(--ink-0);
+  border-radius: 50%;
+}
+.preview-action:is(:hover, :focus-visible) .preview-icon {
+  background: var(--lime-support);
+}
+.preview-time {
+  font: 12px var(--font-mono);
+  color: var(--bone-soft);
+  pointer-events: none;
+}
+.release-preview .preview-error {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  line-height: 1.4;
+}
+.release-preview progress {
+  grid-area: 1 / 1;
+  align-self: end;
+  margin: 0 0 7px 48px;
+  pointer-events: none;
+  appearance: none;
+  width: calc(100% - 48px);
+  height: 3px;
+  background: var(--line-control);
   color: var(--bone-0);
+}
+.release-preview progress::-webkit-progress-bar {
+  background: transparent;
+}
+.release-preview progress::-webkit-progress-value {
+  background: currentColor;
+}
+.release-preview progress::-moz-progress-bar {
+  background: currentColor;
 }
 .release-capture {
   margin-top: 32px;
@@ -1441,7 +1489,7 @@ html[data-experience="home"] {
     width: 100%;
   }
   .release-page-grid {
-    gap: 32px;
+    column-gap: 32px;
   }
   .release-capture {
     margin-top: 24px;
@@ -1661,14 +1709,27 @@ html[data-experience="home"] {
     padding-top: calc(var(--header-height) + 20px);
   }
   .release-page-grid {
-    grid-template-columns: 1fr;
-    gap: 28px;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 480px;
+    margin-inline: auto;
+    text-align: center;
+  }
+  .release-media {
+    display: contents;
   }
   .release-artwork {
-    width: min(62vw, 290px);
+    width: min(54vw, 25svh, 260px);
+    margin: 0 auto 16px;
+    grid-row: 1;
   }
-  .release-page-copy {
-    text-align: center;
+  .release-identity {
+    grid-row: 2;
+  }
+  .release-preview {
+    margin: 0 0 12px;
+  }
+  .stream-links .stream-link {
+    min-height: 50px;
   }
   .release-artist {
     font-size: 10px;
@@ -1677,11 +1738,32 @@ html[data-experience="home"] {
     font-size: clamp(52px, 15vw, 80px);
   }
   .release-date {
-    margin-block: 12px 20px;
+    margin-block: 8px 16px;
     font-size: 12px;
   }
-  .release-page-actions {
-    justify-content: center;
+  @media (max-height: 760px) {
+    .release-page-grid {
+      grid-template-columns: 26% minmax(0, 1fr);
+      column-gap: 12px;
+    }
+    .release-artwork {
+      width: 100%;
+    }
+    .release-identity {
+      grid-row: 1;
+      grid-column: 2;
+      text-align: left;
+    }
+    .release-page-grid h1 {
+      font-size: clamp(32px, 10vw, 48px);
+    }
+    .release-artist {
+      margin-bottom: 4px;
+    }
+    .release-preview,
+    .release-page-copy {
+      grid-column: 1 / -1;
+    }
   }
   .release-capture {
     max-width: 480px;
