@@ -67,6 +67,9 @@ export function ReleasePage({ serverTime }: { serverTime?: number }) {
   const current = audio.release?.id === release.id;
   const playing = current && audio.status === "playing";
   const loading = current && audio.status === "loading";
+  const duration = (current && audio.duration) || 30;
+  const elapsed = current ? audio.currentTime : 0;
+  const remaining = Math.max(0, Math.ceil(duration - elapsed));
   const failed = current && audio.status === "error";
   const upcoming = release.publicationStatus === "upcoming";
   const releaseLabel = upcoming
@@ -82,17 +85,67 @@ export function ReleasePage({ serverTime }: { serverTime?: number }) {
     >
       <ReleaseThemeBackground theme={resolveReleaseTheme(release)} priority />
       <div className="container release-page-inner">
-        <div className="release-page-grid">
-          <div className="release-artwork reveal">
-            <img
-              src={release.coverArt}
-              alt={text(t.common.cover, { title: release.title })}
-              width="640"
-              height="640"
-              fetchPriority="high"
-            />
+        <div className="release-page-grid reveal">
+          <div className="release-media">
+            <div className="release-artwork">
+              <img
+                src={release.coverArt}
+                alt={text(t.common.cover, { title: release.title })}
+                width="640"
+                height="640"
+                fetchPriority="high"
+              />
+            </div>
+            {!upcoming && release.previewUrl && (
+              <div className="release-preview">
+                <button
+                  className="preview-action"
+                  type="button"
+                  aria-busy={loading}
+                  disabled={loading}
+                  onClick={() =>
+                    void (current ? audio.toggle() : audio.play(release))
+                  }
+                >
+                  <span className="preview-icon" aria-hidden="true">
+                    {loading ? (
+                      <LoaderCircle size={18} className="spin-icon" />
+                    ) : failed ? (
+                      <RotateCw size={18} />
+                    ) : playing ? (
+                      <Pause size={16} fill="currentColor" />
+                    ) : (
+                      <Play size={16} fill="currentColor" />
+                    )}
+                  </span>
+                  <span aria-live="polite">
+                    {loading
+                      ? t.player.loading
+                      : failed
+                        ? t.player.retry
+                        : playing
+                          ? t.player.pause
+                          : t.release.preview}
+                  </span>
+                </button>
+                <span className="preview-time" aria-hidden="true">
+                  {Math.floor(remaining / 60)}:
+                  {String(remaining % 60).padStart(2, "0")}
+                </span>
+                <progress
+                  aria-label={t.player.position}
+                  max={duration}
+                  value={elapsed}
+                />
+                {current && audio.error && (
+                  <p className="preview-error" role="alert">
+                    {audioError(audio.error, t)}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
-          <div className="release-page-copy reveal">
+          <div className="release-identity">
             <p
               className="eyebrow release-artist"
               data-preserve-display-case={release.preserveDisplayCase}
@@ -112,42 +165,10 @@ export function ReleasePage({ serverTime }: { serverTime?: number }) {
                 {formatReleaseDate(release.releaseDate, locale)}
               </time>
             </p>
+          </div>
+          <div className="release-page-copy">
             <div className="release-listening">
-              <div className="release-page-actions">
-                <StreamingLinks release={release} />
-                {!upcoming && release.previewUrl && (
-                  <button
-                    className="preview-action"
-                    type="button"
-                    disabled={loading}
-                    onClick={() =>
-                      void (current ? audio.toggle() : audio.play(release))
-                    }
-                  >
-                    {loading ? (
-                      <LoaderCircle size={18} className="spin-icon" />
-                    ) : failed ? (
-                      <RotateCw size={18} />
-                    ) : playing ? (
-                      <Pause size={18} />
-                    ) : (
-                      <Play size={18} />
-                    )}
-                    {loading
-                      ? t.player.loading
-                      : failed
-                        ? t.player.retry
-                        : playing
-                          ? t.player.pause
-                          : t.player.play}
-                  </button>
-                )}
-              </div>
-              {current && audio.error && (
-                <p className="preview-error" role="alert">
-                  {audioError(audio.error, t)}
-                </p>
-              )}
+              <StreamingLinks release={release} />
               {release.campaignId && (
                 <ReleaseShare
                   key={release.id}

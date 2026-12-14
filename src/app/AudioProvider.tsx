@@ -63,6 +63,9 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       previewCompletion.current = undefined;
       setCurrentTime(0);
       setDuration(0);
+    } else if (audio.error) {
+      // Reset a failed resource without counting a retry as a new session.
+      audio.load();
     }
     setRelease(next);
     setError(null);
@@ -94,7 +97,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const toggle = useCallback(async () => {
     const audio = audioRef.current;
     if (!audio || !release) return;
-    if (!audio.paused) {
+    if (!audio.paused && !audio.error) {
       playRequestRef.current += 1;
       audio.pause();
       setStatus("paused");

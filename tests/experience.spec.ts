@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { expect, rejectOptionalTracking, test } from "./fixtures";
 import { platformNames, streamingPlatforms } from "../src/config/streaming";
 import { releases as catalog } from "../src/data/content";
@@ -290,12 +291,15 @@ test("SayYouLuvMe is out now with streaming links and a playable preview in both
 }) => {
   const spotify = "https://open.spotify.com/track/7yFaxQ0zFhclCMTVmIR01E";
   await page.route("**/api/release-clock", (route) => route.abort());
-  await page.route("**/api/sayyouluvme-preview", (route) =>
-    route.fulfill({
-      path: "public/assets/preview-shorty.m4a",
-      contentType: "audio/mp4",
-    }),
-  );
+  // Clean CI checkouts omit the private review file. Exercise Vite when present.
+  if (!existsSync("source-media/sayyouluvme/sayyouluvme-preview-30s.m4a")) {
+    await page.route("**/api/sayyouluvme-preview", (route) =>
+      route.fulfill({
+        path: "public/assets/preview-shorty.m4a",
+        contentType: "audio/mp4",
+      }),
+    );
+  }
   await page
     .context()
     .route(spotify, (route) => route.fulfill({ body: "Spotify" }));
@@ -317,7 +321,9 @@ test("SayYouLuvMe is out now with streaming links and a playable preview in both
     name: "Listen to SayYouLuvMe on Spotify",
   });
   await expect(englishSpotify).toHaveAttribute("href", spotify);
-  await page.getByRole("button", { name: "Play preview", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Listen to a preview", exact: true })
+    .click();
   await expect(page.locator(".preview-action")).toHaveText("Pause preview");
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -331,8 +337,14 @@ test("SayYouLuvMe is out now with streaming links and a playable preview in both
   const spanishSpotify = spanishLinks.getByRole("link", {
     name: "Escucha SayYouLuvMe en Spotify",
   });
-  await expect(spanishSpotify).toHaveCSS("width", "44px");
-  await expect(spanishSpotify).toHaveCSS("height", "44px");
+  await expect(spanishSpotify).toHaveText("Spotify");
+  await expect
+    .poll(() =>
+      page
+        .locator(".release-preview progress")
+        .evaluate((el: HTMLProgressElement) => el.value),
+    )
+    .toBeGreaterThan(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
@@ -421,9 +433,7 @@ test("the featured catalog and every release page share the same streaming desti
       await expect(item).toHaveAccessibleName(
         `Listen to ${release.title} on ${platformNames[platform]}`,
       );
-      await expect(item.locator(".stream-tooltip")).toHaveText(
-        platformNames[platform],
-      );
+      await expect(item).toHaveText(platformNames[platform]);
       await expect(item).toHaveAttribute(
         "href",
         release.streamingLinks[platform]!,
@@ -446,61 +456,32 @@ test("the featured catalog and every release page share the same streaming desti
   }
 });
 
-test("streaming tooltips fit above the icons without moving the link row", async ({
+test("streaming rows show labels and fill the available width", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/music/shorty");
+  await rejectOptionalTracking(page);
   const group = page.getByRole("group", { name: "Listen to this release" });
   const links = group.getByRole("link");
   await expect(links).toHaveCount(streamingPlatforms.length);
-  const tooltips = group.locator(".stream-tooltip:visible");
-  const linkPositions = () =>
-    links.evaluateAll((items) =>
-      items.map((item) => item.getBoundingClientRect().toJSON()),
-    );
-
-  for (const width of [375, 390, 768, 1024, 1440]) {
+  for (const width of [320, 375, 390, 430, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => document.fonts.ready);
-    const positions = await linkPositions();
-    for (const platform of ["Spotify", "Amazon Music", "TIDAL"]) {
-      const link = group.getByRole("link", {
-        name: `Listen to Shorty on ${platform}`,
-      });
-      await link.hover();
-      await expect(tooltips).toHaveText(platform);
-      const anchor = (await link.boundingBox())!;
-      const label = (await tooltips.boundingBox())!;
-      expect(label.x).toBeGreaterThanOrEqual(0);
-      expect(label.x + label.width).toBeLessThanOrEqual(width);
-      expect(label.y).toBeGreaterThanOrEqual(0);
-      expect(anchor.y - label.y - label.height).toBeCloseTo(7, 0);
-      expect(label.x + label.width / 2).toBeCloseTo(
-        anchor.x + anchor.width / 2,
-        0,
-      );
-      expect(await linkPositions()).toEqual(positions);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-      ).toBe(width);
+    const bounds = (await group.boundingBox())!;
+    for (const link of await links.all()) {
+      await expect(link.locator("span")).toBeVisible();
+      const row = (await link.boundingBox())!;
+      expect(row.width).toBeCloseTo(bounds.width);
+      expect(row.height).toBeGreaterThanOrEqual(48);
     }
-    await page.locator("#release-title").hover();
-    await expect(tooltips).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
   }
-
-  await links.first().hover();
-  await expect(tooltips).toHaveCSS("transition-property", "none");
-  const label = (await tooltips.boundingBox())!;
-  await page.mouse.move(label.x + label.width / 2, label.y + label.height / 2, {
-    steps: 8,
-  });
-  await expect(tooltips).toHaveText("Spotify");
-  await page.keyboard.press("Escape");
-  await expect(tooltips).toHaveCount(0);
 });
 
-test("streaming tooltips follow keyboard focus and dismiss on Escape and Enter", async ({
+test("keyboard focus moves from preview through streaming rows and Enter opens the service", async ({
   page,
 }) => {
   const destination = shorty.streamingLinks.tidal!;
@@ -509,11 +490,10 @@ test("streaming tooltips follow keyboard focus and dismiss on Escape and Enter",
     .route(destination, (route) => route.fulfill({ body: "TIDAL" }));
   await page.goto("/music/shorty");
   const group = page.getByRole("group", { name: "Listen to this release" });
-  const tooltips = group.locator(".stream-tooltip:visible");
-  await group.getByRole("link").first().focus();
-  await page.keyboard.press("Shift+Tab");
-  await expect(tooltips).toHaveCount(0);
-
+  const preview = page.locator(".preview-action");
+  await expect(preview).toBeVisible();
+  await preview.focus();
+  await expect(preview).toBeFocused();
   for (const platform of streamingPlatforms) {
     await page.keyboard.press("Tab");
     const link = group.getByRole("link", {
@@ -521,36 +501,23 @@ test("streaming tooltips follow keyboard focus and dismiss on Escape and Enter",
     });
     await expect(link).toBeFocused();
     await expect(link).toHaveCSS("outline-style", "solid");
-    await expect(tooltips).toHaveText(platformNames[platform]);
-    await expect(tooltips).toHaveAttribute("aria-hidden", "true");
+    await expect(link).toHaveText(platformNames[platform]);
   }
-
-  const tidal = group.getByRole("link", { name: "Listen to Shorty on TIDAL" });
-  await page.keyboard.press("Escape");
-  await expect(tooltips).toHaveCount(0);
-  await expect(tidal).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Play preview", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await expect(tooltips).toHaveText("TIDAL");
   const [popup] = await Promise.all([
     page.waitForEvent("popup"),
     page.keyboard.press("Enter"),
   ]);
   await expect(popup).toHaveURL(destination);
-  await expect(tooltips).toHaveCount(0);
 });
 
-test.describe("streaming icons on touch screens", () => {
+test.describe("streaming rows on touch screens", () => {
   test.use({
     hasTouch: true,
     isMobile: true,
     viewport: { width: 390, height: 844 },
   });
 
-  test("one tap opens the service while keyboard focus still shows the brand name", async ({
+  test("the brand name is visible before tapping the logo to open the service", async ({
     page,
   }) => {
     const destination = shorty.streamingLinks.spotify!;
@@ -563,21 +530,13 @@ test.describe("streaming icons on touch screens", () => {
     const spotify = group.getByRole("link", {
       name: "Escucha Shorty en Spotify",
     });
-    const tooltip = spotify.locator(".stream-tooltip");
-    await expect(tooltip).toBeHidden();
+    await expect(spotify.locator("span")).toBeVisible();
     const [popup] = await Promise.all([
       page.waitForEvent("popup"),
-      spotify.tap(),
+      spotify.locator(".stream-logo").tap(),
     ]);
     await expect(popup).toHaveURL(destination);
-    await expect(tooltip).toBeHidden();
     await popup.close();
-    await spotify.focus();
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Tab");
-    await expect(spotify).toBeFocused();
-    await expect(tooltip).toBeVisible();
-    await expect(tooltip).toHaveText("Spotify");
   });
 });
 
@@ -789,7 +748,7 @@ test("Shorty listening fits a small Spanish viewport", async ({ page }) => {
     /^Escucha Shorty/,
   );
   await expect(
-    page.getByRole("button", { name: "Reproducir adelanto" }),
+    page.getByRole("button", { name: "Escucha un adelanto" }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -94,7 +94,7 @@ test("undecided visitors can use featured music, recovery and mobile discovery",
     await action.click({ trial: true });
   }
   await page
-    .getByRole("button", { name: "Reproducir adelanto" })
+    .getByRole("button", { name: "Escucha un adelanto" })
     .click({ trial: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("link", { name: "Explora más música" }).click();
