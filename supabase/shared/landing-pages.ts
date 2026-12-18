@@ -16,19 +16,10 @@ export type LandingPageAttribution = Partial<
 export function sanitizeLandingPageAttribution(
   value: unknown,
 ): LandingPageAttribution {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const input = value as Record<string, unknown>;
-  const safe = boundedAttribution({ ...input, release: input.utm_id });
+  const safe = boundedAttribution(value);
   const result: LandingPageAttribution = {};
   for (const key of landingPageCampaignParameters) {
-    const label = safe[key === "utm_id" ? "release" : key]?.trim();
-    if (label) result[key] = label;
-  }
-  // Meta can supply long numeric campaign and creative IDs. The common
-  // attribution sanitizer continues to exclude phone-length digit strings.
-  for (const key of ["utm_id", "utm_campaign", "utm_content"] as const) {
-    const id = input[key];
-    if (typeof id === "string" && /^\d{16,24}$/.test(id)) result[key] = id;
+    if (safe[key]) result[key] = safe[key];
   }
   return result;
 }
@@ -78,7 +69,28 @@ export interface LandingPageTotals {
   preview_and_click_sessions: number;
 }
 
+export interface AcquisitionTotals {
+  captures: number;
+  legacy: number;
+  opt_ins: number;
+  pending: number;
+  confirmations: number;
+  acquired: number;
+}
+
 export interface StudioLandingPagesReport {
+  acquisition?: {
+    totals: AcquisitionTotals;
+    groups: (AcquisitionTotals & {
+      release_id: string | null;
+      source: string | null;
+      medium: string | null;
+      campaign: string | null;
+      campaign_id: string | null;
+      content: string | null;
+    })[];
+    truncated: boolean;
+  };
   totals: LandingPageTotals;
   daily_eastern: { day: string; views: number; clicks: number }[];
   releases: (LandingPageTotals & { release_id: string })[];

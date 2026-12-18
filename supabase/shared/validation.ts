@@ -39,6 +39,7 @@ export const campaignParameters = [
   "utm_campaign",
   "utm_content",
   "utm_term",
+  "utm_id",
   "ref",
 ] as const;
 
@@ -53,8 +54,16 @@ export function boundedAttribution(value: unknown): Record<string, string> {
       typeof v === "string" &&
       /^[\p{L}\p{N}_ .-]{1,100}$/u.test(v) &&
       !/(?:\d[ .-]?){6}\d/.test(v)
-    )
+    ) {
+      if (v.trim()) result[key] = v.trim();
+    } else if (
+      (key === "utm_id" || key === "utm_campaign" || key === "utm_content") &&
+      typeof v === "string" &&
+      /^\d{16,24}$/.test(v)
+    ) {
+      // Match the landing analytics exception for numeric ad IDs.
       result[key] = v;
+    }
   }
   if (
     typeof input.campaign_id === "string" &&

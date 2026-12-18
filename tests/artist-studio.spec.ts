@@ -83,7 +83,32 @@ test("Artist Studio loads only on its private route and presents scoped owner da
         preview_sessions: hasActivity ? 6 : 0,
         preview_and_click_sessions: hasActivity ? 2 : 0,
       };
+      const cohort = {
+        captures: hasActivity ? 5 : 0,
+        legacy: 0,
+        opt_ins: hasActivity ? 3 : 0,
+        pending: hasActivity ? 1 : 0,
+        confirmations: hasActivity ? 2 : 0,
+        acquired: hasActivity ? 1 : 0,
+      };
       const report: StudioLandingPagesReport = {
+        acquisition: {
+          totals: cohort,
+          groups: hasActivity
+            ? [
+                {
+                  ...cohort,
+                  release_id: "cafe",
+                  campaign: "holiday-exclusive-2026",
+                  campaign_id: null,
+                  source: "instagram",
+                  medium: "organic_social",
+                  content: "story_01",
+                },
+              ]
+            : [],
+          truncated: false,
+        },
         as_of: "2026-12-11T13:00:00Z",
         totals,
         daily_eastern: [
@@ -199,6 +224,9 @@ test("Artist Studio loads only on its private route and presents scoped owner da
   await expect(
     page.getByText("No page views or streaming clicks for this date range."),
   ).toBeVisible();
+  await expect(
+    page.getByText("No captures recorded for this date range."),
+  ).toBeVisible();
   expect(landingRequests.at(-1)).toEqual({ view: "landing_pages", days: 7 });
   await cafe.getByRole("link", { name: "Café", exact: true }).click();
   await expect(page).toHaveURL(/\/studio\/landing-pages\/cafe\?days=7$/);
@@ -207,6 +235,18 @@ test("Artist Studio loads only on its private route and presents scoped owner da
   ).toBeVisible();
   await page.getByLabel("Date range").selectOption("30");
   await expect(page.getByRole("cell", { name: "reel_01" })).toBeVisible();
+  const acquisition = page.getByRole("region", {
+    name: "Subscriber acquisition table",
+  });
+  await expect(
+    acquisition.getByRole("row", { name: /holiday-exclusive-2026/ }),
+  ).toContainText("66.7%");
+  await expect(
+    acquisition
+      .getByRole("row", { name: /All captures/ })
+      .getByRole("cell")
+      .last(),
+  ).toHaveText("1");
   expect(landingRequests.at(-1)).toEqual({
     view: "landing_pages",
     days: 30,

@@ -13,7 +13,7 @@ test("release capture retains the current campaign after the URL query is consum
   history.replaceState(
     null,
     "",
-    "/music/cafe?utm_source=youtube&utm_campaign=latest",
+    "/music/cafe?utm_source=youtube&utm_campaign=latest&utm_id=120239877873440024",
   );
   const landing = attribution();
   history.replaceState(null, "", "/music/cafe");
@@ -27,6 +27,7 @@ test("release capture retains the current campaign after the URL query is consum
     lastTouch: {
       utm_source: "youtube",
       utm_campaign: "latest",
+      utm_id: "120239877873440024",
       release: "cafe",
       landing_path: "/music/cafe",
     },

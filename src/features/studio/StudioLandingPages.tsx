@@ -9,6 +9,7 @@ import {
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   landingPageRanges,
+  type AcquisitionTotals,
   type LandingPageRange,
   type LandingPageTotals,
   type StudioLandingPagesReport,
@@ -494,6 +495,139 @@ function StreamingBreakdown({
   );
 }
 
+function AcquisitionCounts({ row }: { row: AcquisitionTotals }) {
+  const tracked = row.captures > row.legacy;
+  return (
+    <>
+      <td>{count.format(row.captures)}</td>
+      <td>{tracked ? count.format(row.opt_ins) : "—"}</td>
+      <td>{tracked ? count.format(row.pending) : "—"}</td>
+      <td>{tracked ? count.format(row.confirmations) : "—"}</td>
+      <td>
+        {formatRate(row.opt_ins ? row.confirmations / row.opt_ins : null)}
+      </td>
+      <td>{tracked ? count.format(row.acquired) : "—"}</td>
+    </>
+  );
+}
+
+function Acquisition({ report }: { report: StudioLandingPagesReport }) {
+  const data = report.acquisition;
+  return (
+    <section className="studio-panel" aria-labelledby="landing-acquisition">
+      <div className="studio-panel-head">
+        <div>
+          <h2 id="landing-acquisition">Subscriber acquisition</h2>
+          <p>
+            Captures in this date range, grouped by release and last campaign
+            touch.
+          </p>
+        </div>
+      </div>
+      {!data || !data.totals.captures ? (
+        <p className="studio-empty">
+          {data
+            ? "No captures recorded for this date range."
+            : "Acquisition reporting is unavailable."}
+        </p>
+      ) : (
+        <>
+          <div
+            className="studio-table-scroll"
+            role="region"
+            aria-label="Subscriber acquisition table"
+            tabIndex={0}
+          >
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    "Release",
+                    "Campaign",
+                    "Source / medium",
+                    "Creative",
+                    "Captures",
+                    "Eligible opt-ins",
+                    "Pending",
+                    "Confirmations",
+                    "Confirmation rate",
+                    "New subscribers",
+                  ].map((label) => (
+                    <th key={label} scope="col">
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row" colSpan={4}>
+                    All captures
+                  </th>
+                  <AcquisitionCounts row={data.totals} />
+                </tr>
+                {data.groups.map((row) => (
+                  <tr
+                    key={JSON.stringify([
+                      row.release_id,
+                      row.campaign,
+                      row.campaign_id,
+                      row.source,
+                      row.medium,
+                      row.content,
+                    ])}
+                  >
+                    <th scope="row">
+                      {eligibleReleases.find(
+                        (item) => item.id === row.release_id,
+                      )?.title ?? "Unattributed"}
+                    </th>
+                    <td>
+                      {row.campaign ?? row.campaign_id ?? "Untagged"}
+                      {row.campaign && row.campaign_id && (
+                        <small className="landing-campaign-id">
+                          ID {row.campaign_id}
+                        </small>
+                      )}
+                    </td>
+                    <td>
+                      {row.source ?? "Direct / unknown"}
+                      {row.medium && (
+                        <small className="landing-campaign-id">
+                          {row.medium}
+                        </small>
+                      )}
+                    </td>
+                    <td>{row.content ?? "—"}</td>
+                    <AcquisitionCounts row={row} />
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="studio-note">
+            Confirmation rate counts grants per eligible opt-in, including
+            resubscriptions. New subscribers count first confirmations only.
+            Pending links expire after 48 hours.
+          </p>
+          {data.totals.legacy > 0 && (
+            <p className="studio-note">
+              {count.format(data.totals.legacy)} earlier captures have no
+              tracked outcome. Only the capture count includes them.
+            </p>
+          )}
+          {data.truncated && (
+            <p className="studio-note">
+              Showing the top 100 groups by new subscribers. Totals include all
+              groups.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function TrafficBreakdown({ report }: { report: StudioLandingPagesReport }) {
   const showTerm = report.traffic.some(({ term }) => term);
   return (
@@ -786,6 +920,7 @@ function LandingPagesWorkspace({
           <TrackingStatus report={report} error={error} />
         </>
       )}
+      {report && <Acquisition report={report} />}
       {campaign && (
         <LandingCampaignLink
           release={campaign}

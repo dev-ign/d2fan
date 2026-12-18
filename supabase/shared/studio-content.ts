@@ -59,6 +59,7 @@ export interface ContentPage {
 export interface ContentAcquisition {
   requests: number;
   contacts: number;
+  acquired?: number;
 }
 
 export type ContentRequest =

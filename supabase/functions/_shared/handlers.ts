@@ -43,6 +43,23 @@ import {
   verifyStripeAccount,
 } from "./payments.ts";
 
+function captureTouch(input: unknown) {
+  const touch = boundedAttribution(input);
+  const campaigns: Record<string, string> = catalog.releaseCampaigns;
+  if (!Object.hasOwn(campaigns, touch.release)) delete touch.release;
+  const landing = touch.landing_path?.slice("/music/".length);
+  if (touch.landing_path !== "/" && !Object.hasOwn(campaigns, landing))
+    delete touch.landing_path;
+  // A later untagged release can differ from the original tagged landing.
+  if (
+    !landing ||
+    !Object.hasOwn(campaigns, landing) ||
+    touch.campaign_id !== campaigns[landing]
+  )
+    delete touch.campaign_id;
+  return touch;
+}
+
 export async function captureFan(_req: Request, b: Record<string, unknown>) {
   const email = normalizeEmail(b.email);
   const pack = b.rewardId === wallpaperPackId;
@@ -56,8 +73,8 @@ export async function captureFan(_req: Request, b: Record<string, unknown>) {
   )
     throw new Error("invalid_request");
   await contactLimit(email, "capture");
-  const first = boundedAttribution(b.firstTouch),
-    last = boundedAttribution(b.lastTouch);
+  const first = captureTouch(b.firstTouch),
+    last = captureTouch(b.lastTouch);
   const fingerprint = await digest(
     JSON.stringify([
       email,

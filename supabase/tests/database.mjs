@@ -871,6 +871,82 @@ const emptyLanding = await landingReport(7, "caramelo");
 assert.equal(emptyLanding.totals.views, 0);
 assert.equal(emptyLanding.has_events, false);
 assert.equal(emptyLanding.first_event_at, null);
+assert.deepEqual(emptyLanding.acquisition.groups, []);
+assert.equal(emptyLanding.acquisition.totals.opt_ins, 0);
+
+const tagged = {
+  release: "cafe",
+  utm_campaign: "holiday-exclusive-2026",
+  utm_source: "instagram",
+  utm_medium: "organic_social",
+  utm_content: "story_01",
+  utm_id: "holiday",
+};
+const signUp = async (requestId, touch = tagged, optIn = true) =>
+  (
+    await db.query(
+      "select capture_fan($1,$2,'campaign@example.test','en','stay_close',$3,$4,$5,'test') as id",
+      [artist, requestId, {}, touch, optIn],
+    )
+  ).rows[0].id;
+const originalRequest = crypto.randomUUID();
+const subscriber = await signUp(originalRequest);
+await signUp(originalRequest);
+await signUp(crypto.randomUUID(), { ...tagged, utm_content: "reel_01" }, false);
+const cohort = async () => (await landingReport(7, "cafe")).acquisition;
+assert.equal((await cohort()).totals.pending, 1);
+const confirm = async (id) =>
+  (
+    await db.query("select update_email_consent($1,$2,'granted',$3) as ok", [
+      artist,
+      subscriber,
+      id,
+    ])
+  ).rows[0].ok;
+assert.equal(await confirm(originalRequest), true);
+assert.equal(await confirm(originalRequest), false);
+const active = crypto.randomUUID();
+await signUp(active);
+await confirm(active);
+await db.query("select update_email_consent($1,$2,'revoked')", [
+  artist,
+  subscriber,
+]);
+const renewed = crypto.randomUUID();
+await signUp(renewed, { ...tagged, utm_content: "reel_01" });
+assert.equal(await confirm(renewed), true);
+const { groups, totals } = await cohort();
+assert.deepEqual(
+  [
+    totals.captures,
+    totals.opt_ins,
+    totals.pending,
+    totals.confirmations,
+    totals.acquired,
+  ],
+  [4, 2, 0, 2, 1],
+);
+assert.deepEqual(
+  groups.map((g) => [g.campaign, g.content, g.acquired]),
+  [
+    [tagged.utm_campaign, "story_01", 1],
+    [tagged.utm_campaign, "reel_01", 0],
+  ],
+);
+assert.equal(groups[0].campaign_id, "holiday");
+assert.ok(!JSON.stringify(groups).includes("@"));
+await signUp(crypto.randomUUID(), {});
+assert.ok(
+  (await landingReport(7)).acquisition.groups.some(
+    (g) => !g.source && !g.release_id,
+  ),
+);
+await db.query(
+  "update capture_requests set created_at=now()-interval '8 days' where id=$1",
+  [originalRequest],
+);
+assert.equal((await cohort()).totals.acquired, 0);
+assert.equal((await landingReport(30, "cafe")).acquisition.totals.acquired, 1);
 for (const role of ["anon", "authenticated"]) {
   await db.exec(`set role ${role}`);
   try {
@@ -969,6 +1045,7 @@ assert.equal(
   2,
 );
 assert.deepEqual(await contentAcquisition(artist), {
+  acquired: 0,
   requests: 0,
   contacts: 0,
 });
@@ -990,8 +1067,19 @@ for (const last of [
     [artist, crypto.randomUUID(), "placement@example.test", exactTouch, last],
   );
 }
+const placementRequest = crypto.randomUUID();
+const placed = await db.query(
+  "select capture_fan_with_reward($1,$2,'placement@example.test','es',$3,$3,true,'test','la_cultura_wallpapers') as id",
+  [artist, placementRequest, exactTouch],
+);
+await db.query("select update_email_consent($1,$2,'granted',$3)", [
+  artist,
+  placed.rows[0].id,
+  placementRequest,
+]);
 assert.deepEqual(await contentAcquisition(artist), {
-  requests: 2,
+  acquired: 1,
+  requests: 3,
   contacts: 1,
 });
 assert.equal(await contentAcquisition("other-artist"), null);

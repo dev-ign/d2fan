@@ -164,6 +164,7 @@ Deno.test(
         );
         assert(payload.p_first.utm_source === "instagram");
         assert(payload.p_first.landing_path === undefined);
+        assert(!payload.p_first.release && !payload.p_first.campaign_id);
         assert(payload.p_last.campaign_id === "sayyouluvme_2026");
         assert(payload.p_last.landing_path === "/music/sayyouluvme");
         assert(payload.p_last.utm_term === undefined);
@@ -202,7 +203,12 @@ Deno.test(
         emailMarketing: false,
         analyticsConsent: false,
         rewardId: "la_cultura_wallpapers",
-        firstTouch: { utm_source: "instagram", landing_path: "/?private=yes" },
+        firstTouch: {
+          utm_source: "instagram",
+          landing_path: "/?private=yes",
+          release: "unknown",
+          campaign_id: "spoof",
+        },
         lastTouch: {
           release: "sayyouluvme",
           campaign_id: "sayyouluvme_2026",
@@ -1337,8 +1343,10 @@ Deno.test(
       );
     } finally {
       globalThis.fetch = original;
-      for (const [name, value] of prior)
-        value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+      for (const [name, value] of prior) {
+        if (value === undefined) Deno.env.delete(name);
+        else Deno.env.set(name, value);
+      }
     }
   },
 );
