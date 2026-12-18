@@ -288,8 +288,71 @@ await db.query("select update_email_consent($1,$2,$3)", [
   reminderFan,
   "revoked",
 ]);
-const claimed = await db.query("select id from claim_jobs()");
+const leadRequest = crypto.randomUUID();
+const measured = (id, email, optIn, first, last) =>
+  db.query(
+    "select capture_measured_fan($1,$2,$3,'es','stay_close',$4,$5,$6,'fingerprint',null) as fan",
+    [artist, id, email, first, last, optIn],
+  );
+const lead = () => measured(leadRequest, "fan@example.com", false, {}, {});
+await lead();
+await lead();
+await measured(request, "fan@example.com", true, {}, {});
+assert.equal(
+  (
+    await db.query(
+      "select count(*)::int n from delivery_jobs where kind='meta' and payload->>'event'='Lead'",
+    )
+  ).rows[0].n,
+  1,
+);
+assert.equal((await db.query("select id from claim_jobs()")).rows.length, 0);
+await db.query(
+  "update delivery_jobs set created_at=now()-interval '2 minutes' where kind='meta'",
+);
+const claimed = await db.query(
+  "select id,kind,dedupe_key,attempts from claim_jobs()",
+);
+assert.ok(claimed.rows.every((row) => row.kind === "meta"));
+const leadJob = claimed.rows.find(
+  (row) => row.dedupe_key === "meta:capture:" + leadRequest,
+);
+const allowed = async (job, attempt = job.attempts) =>
+  (
+    await db.query("select meta_dispatch_allowed($1,$2) allowed", [
+      job.id,
+      attempt,
+    ])
+  ).rows[0].allowed;
+assert.equal(await allowed(leadJob), true);
+assert.equal(await allowed(leadJob, 0), false);
+await db.query("update delivery_jobs set status='skipped' where id=$1", [
+  leadJob.id,
+]);
+await lead();
+assert.equal(await allowed(leadJob), false);
+const purchaseJob = claimed.rows.find((row) =>
+  row.dedupe_key.startsWith("meta:purchase:"),
+);
+assert.equal(await allowed(purchaseJob), true);
+await db.query(
+  "update checkout_attempts set analytics_consent=false where id=$1",
+  [attempt],
+);
+assert.equal(await allowed(purchaseJob), false);
+await db.query(
+  "update delivery_jobs set attempts=6,lease_until=now()-interval '1 minute' where id=$1",
+  [purchaseJob.id],
+);
 const claimedAgain = await db.query("select id from claim_jobs()");
+assert.equal(
+  (
+    await db.query("select status from delivery_jobs where id=$1", [
+      purchaseJob.id,
+    ])
+  ).rows[0].status,
+  "failed",
+);
 const claimedIds = new Set(claimed.rows.map((r) => r.id));
 assert.ok(claimedAgain.rows.every((r) => !claimedIds.has(r.id)));
 assert.equal(
@@ -674,6 +737,9 @@ console.log(
   "PASS: La Cultura reward-only capture, scoped attribution, replay, legacy conflict and grants.",
 );
 for (const signature of [
+  "public.claim_jobs()",
+  "public.meta_dispatch_allowed(uuid,integer)",
+  "public.capture_measured_fan(text,uuid,text,text,text,jsonb,jsonb,boolean,text,text)",
   "public.artist_studio_report(text,text)",
   "public.artist_studio_landing_pages(text,integer,text)",
   "public.artist_studio_fans(text,text,integer,integer)",

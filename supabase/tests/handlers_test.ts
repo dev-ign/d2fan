@@ -1,3 +1,4 @@
+import { metaWorker } from "../functions/scheduled-meta/index.ts";
 import {
   analyticsEvent,
   captureFan,
@@ -1207,6 +1208,137 @@ Deno.test(
         if (value === undefined) Deno.env.delete(name);
         else Deno.env.set(name, value);
       }
+    }
+  },
+);
+
+Deno.test(
+  "measured capture shares Lead identity with the independent fenced Meta worker",
+  async () => {
+    const original = globalThis.fetch;
+    const settings = {
+      META_SCHEDULER_SECRET: "independent-local-worker-secret",
+      META_API_VERSION: "v24.0",
+      META_PIXEL_ID: "123456789",
+      META_CAPI_ACCESS_TOKEN: "local-placeholder",
+      PUBLIC_SITE_URL: "https://example.test",
+      EMAIL_DELIVERY_ENABLED: "false",
+    };
+    const prior = Object.keys(settings).map(
+      (name) => [name, Deno.env.get(name)] as const,
+    );
+    for (const [name, value] of Object.entries(settings))
+      Deno.env.set(name, value);
+    const requestId = crypto.randomUUID(),
+      fan = crypto.randomUUID(),
+      id = crypto.randomUUID();
+    const eventId = "capture:" + requestId;
+    const created = Date.now() - 120000;
+    const statuses: string[] = [],
+      events: Record<string, unknown>[] = [];
+    let attempts = 0,
+      permit = true,
+      status = 503,
+      measured = false;
+    const invoke = (key = settings.META_SCHEDULER_SECRET, body = {}) =>
+      metaWorker(
+        new Request("https://example.test/scheduled-meta", {
+          method: "POST",
+          body: JSON.stringify(body),
+          headers: { authorization: "Bearer " + key },
+        }),
+      );
+    try {
+      globalThis.fetch = async (input, init) => {
+        const url = new URL(String(input));
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        if (url.pathname.endsWith("/rpc/check_rate"))
+          return Response.json(true);
+        if (url.pathname.endsWith("/rpc/capture_measured_fan")) {
+          measured =
+            body.p_request === requestId &&
+            body.p_opt_in === false &&
+            body.p_reward_id === null;
+          return Response.json(fan);
+        }
+        if (url.pathname.endsWith("/rpc/claim_jobs"))
+          return Response.json([
+            {
+              id,
+              artist_id: "jona-ferreira",
+              fan_id: fan,
+              attempts: ++attempts,
+              created_at: new Date(created),
+              lease_until: new Date(Date.now() + 120000),
+              payload: { event: "Lead", eventId },
+            },
+          ]);
+        if (url.pathname.endsWith("/fans"))
+          return Response.json({ email_normalized: "local@example.test" });
+        if (url.pathname.endsWith("/rpc/meta_dispatch_allowed"))
+          return Response.json(
+            permit && body.p_attempt === attempts && body.p_job === id,
+          );
+        if (url.hostname === "graph.facebook.com") {
+          events.push(body.data[0]);
+          return Response.json(
+            status === 200
+              ? { events_received: 1 }
+              : { error: { message: "sensitive" } },
+            { status },
+          );
+        }
+        if (url.pathname.endsWith("/delivery_jobs")) {
+          if (init?.method === "GET") return Response.json([]);
+          assert(
+            url.searchParams.get("attempts") === "eq." + attempts &&
+              url.searchParams.get("status") === "eq.processing",
+          );
+          assert(!JSON.stringify(body).includes("sensitive"));
+          statuses.push(body.status);
+          return Response.json([{ id }]);
+        }
+        throw new Error("unexpected request");
+      };
+      const capture = await captureFan(new Request("https://example.test"), {
+        requestId,
+        email: "local@example.test",
+        source: "support_modal",
+        language: "en",
+        emailMarketing: false,
+        analyticsConsent: true,
+      });
+      assert(
+        measured && capture.eventId === eventId && capture.measurementToken,
+      );
+      assert((await invoke(secret)).status === 401);
+      assert((await invoke(undefined, { jobId: id })).status === 400);
+      assert(attempts === 0);
+      assert((await (await invoke()).json()).data.retry === 1);
+      status = 200;
+      assert((await (await invoke()).json()).data.sent === 1);
+      permit = false;
+      assert((await (await invoke()).json()).data.skipped === 1);
+      permit = true;
+      status = 400;
+      assert((await (await invoke()).json()).data.failed === 1);
+      assert(
+        statuses.join(",") === "pending,sent,skipped,failed" &&
+          events.length === 3,
+      );
+      assert(
+        events.every(
+          (e) =>
+            e.event_name === "Lead" &&
+            e.event_id === capture.eventId &&
+            e.event_time === Math.floor(created / 1000) &&
+            !JSON.stringify(e).includes("@"),
+        ),
+      );
+    } finally {
+      globalThis.fetch = original;
+      for (const [name, value] of prior)
+        value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
     }
   },
 );

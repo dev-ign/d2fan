@@ -163,7 +163,12 @@ export const analytics = {
     rememberPreference(landingConsentKey, value);
     setLandingConsent(value);
   },
-  remember(token: string) {
+  remember(token: string, measured = false) {
+    // Consent may have changed while the server was processing this action.
+    if (measured && !consent)
+      void api("revoke-measurement", { tokens: [token] }, runtime.api, {
+        keepalive: true,
+      });
     contexts = [...new Set([...contexts, token])].slice(-20);
     try {
       sessionStorage.setItem(contextsKey, JSON.stringify(contexts));
@@ -273,6 +278,9 @@ window.addEventListener("storage", (event) => {
   if (event.key === metaConsentKey || event.key === null) {
     consent = event.newValue === "yes";
     if (consent) trackPageViews();
-    else revokeMeta();
+    else {
+      revokeMeta();
+      if (contexts.length) void api("revoke-measurement", { tokens: contexts });
+    }
   }
 });

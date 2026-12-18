@@ -1,13 +1,4 @@
-import {
-  catalog,
-  db,
-  digest,
-  env,
-  rpc,
-  signedFile,
-  site,
-  token,
-} from "./platform.ts";
+import { signedFile, token } from "./platform.ts";
 import { template } from "./templates.ts";
 import {
   canDispatch,
@@ -345,13 +336,6 @@ export async function runMessaging(
     marketingDisabled: config.marketingBlock,
   };
   for (const job of jobs) result[await deliverEmailJob(job, config, deps)]++;
-  if (
-    !jobId &&
-    !overrides.store &&
-    jobs.length === 0 &&
-    deps.get("META_CAPI_ACCESS_TOKEN")
-  )
-    await runMetaJobs();
   return result;
 }
 export async function messagingRequest(
@@ -416,84 +400,4 @@ export async function messagingRequest(
     marketingEnabled: false,
     backlogProcessing: false,
   };
-}
-async function runMetaJobs() {
-  const client = db(),
-    jobs = await rpc<EmailJob[]>("claim_jobs", {});
-  for (const job of jobs) {
-    try {
-      const { data: current } = await client
-        .from("delivery_jobs")
-        .select("status")
-        .eq("id", job.id)
-        .single();
-      if (current?.status === "skipped") continue;
-      const { data: fan, error } = await client
-        .from("fans")
-        .select("email_normalized")
-        .eq("id", job.fan_id)
-        .eq("artist_id", catalog.artistId)
-        .single();
-      if (error || !fan) throw new Error("database_unavailable");
-      const response = await fetch(
-        `https://graph.facebook.com/${env("META_API_VERSION")}/${env("META_PIXEL_ID")}/events`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: AbortSignal.timeout(10_000),
-          body: JSON.stringify({
-            access_token: env("META_CAPI_ACCESS_TOKEN"),
-            test_event_code: Deno.env.get("META_TEST_EVENT_CODE") || undefined,
-            data: [
-              {
-                event_name: job.payload.event,
-                event_id: job.payload.eventId,
-                event_time: Math.floor(
-                  new Date(job.created_at).getTime() / 1000,
-                ),
-                action_source: "website",
-                event_source_url: site(),
-                user_data: { em: [await digest(fan.email_normalized)] },
-                custom_data: {
-                  value:
-                    typeof job.payload.amountMinor === "number"
-                      ? job.payload.amountMinor / 100
-                      : undefined,
-                  currency: job.payload.currency,
-                },
-              },
-            ],
-          }),
-        },
-      );
-      if (!response.ok) throw new Error("provider_rejected");
-      const { error: writeError } = await client
-        .from("delivery_jobs")
-        .update({
-          status: "sent",
-          provider_id: "meta-accepted",
-          sent_at: new Date().toISOString(),
-          lease_until: null,
-        })
-        .eq("id", job.id)
-        .eq("attempts", job.attempts)
-        .eq("status", "processing");
-      if (writeError) throw new Error("database_unavailable");
-    } catch {
-      const { error } = await client
-        .from("delivery_jobs")
-        .update({
-          status: job.attempts >= 6 ? "failed" : "pending",
-          available_at: new Date(
-            Date.now() + Math.min(3600, 30 * 2 ** job.attempts) * 1000,
-          ).toISOString(),
-          lease_until: null,
-          last_error: "delivery_failed",
-        })
-        .eq("id", job.id)
-        .eq("attempts", job.attempts)
-        .eq("status", "processing");
-      if (error) throw new Error("database_unavailable");
-    }
-  }
 }

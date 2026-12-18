@@ -170,18 +170,19 @@ export function FanCaptureForm({ releaseSlug }: { releaseSlug?: string }) {
       });
       if (result.success) {
         if (result.data.measurementToken)
-          analytics.remember(result.data.measurementToken);
+          analytics.remember(result.data.measurementToken, true);
         setCapture(result.data);
         setState("success");
-        analytics.track(
-          "Lead",
-          {
-            ...(releaseSlug && { release_slug: releaseSlug }),
-            placement,
-            language,
-          },
-          result.data.eventId,
-        );
+        if (result.data.measurementToken)
+          analytics.track(
+            "Lead",
+            {
+              ...(releaseSlug && { release_slug: releaseSlug }),
+              placement,
+              language,
+            },
+            result.data.eventId,
+          );
       } else {
         setState("error");
         if (result.error.code === "request_conflict") {

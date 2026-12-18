@@ -143,17 +143,19 @@ export function SupportDialog({
           return;
         }
         captureToken.current = result.data.captureToken;
-        if (result.data.measurementToken)
-          analytics.remember(result.data.measurementToken);
-        analytics.track("Lead", {}, result.data.eventId);
+        if (result.data.measurementToken) {
+          analytics.remember(result.data.measurementToken, true);
+          analytics.track("Lead", {}, result.data.eventId);
+        }
       }
+      const measured = !testAuthorized && analytics.allowed();
       const result = await checkoutService.create({
         requestId: attemptId.current,
         captureToken: captureToken.current,
         purpose: "vault_unlock",
         amountMinor: minor ?? undefined,
         itemSlug: item.slug,
-        analyticsConsent: !testAuthorized && analytics.allowed(),
+        analyticsConsent: measured,
         ...(testAuthorized ? { operatorTestToken: operatorToken } : {}),
       });
       if (!result.success) {
@@ -165,14 +167,15 @@ export function SupportDialog({
       } catch {
         /* Return fragment carries the scoped token. */
       }
-      analytics.remember(result.data.statusToken);
+      analytics.remember(result.data.statusToken, measured);
       setCheckout(result.data);
       setStep(3);
-      analytics.track(
-        "InitiateCheckout",
-        { value: (minor ?? 0) / 100, currency: "USD" },
-        result.data.eventId,
-      );
+      if (measured)
+        analytics.track(
+          "InitiateCheckout",
+          { value: (minor ?? 0) / 100, currency: "USD" },
+          result.data.eventId,
+        );
     } finally {
       busy.current = false;
       setLoading(false);
