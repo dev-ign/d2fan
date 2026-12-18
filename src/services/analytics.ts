@@ -13,6 +13,7 @@ import { metaPixel, type MetaEvent } from "./metaPixel";
 const metaConsentKey = "jona:measurement";
 const contextsKey = "jona:measurementContexts";
 let consent = false;
+let withdrawals = 0;
 let contexts: string[] = [];
 try {
   consent = localStorage.getItem(metaConsentKey) === "yes";
@@ -148,6 +149,8 @@ function setLandingConsent(value: boolean) {
 
 export const analytics = {
   allowed: () => consent,
+  // Local only. A later opt-in cannot revive an action withdrawn in flight.
+  measurementGrant: () => (consent ? withdrawals : undefined),
   landingAllowed: landingAnalytics.allowed,
   hasConsentChoice() {
     try {
@@ -163,9 +166,11 @@ export const analytics = {
     rememberPreference(landingConsentKey, value);
     setLandingConsent(value);
   },
-  remember(token: string, measured = false) {
+  remember(token: string, grant?: number) {
     // Consent may have changed while the server was processing this action.
-    if (measured && !consent)
+    const cancelled =
+      grant !== undefined && (!consent || grant !== withdrawals);
+    if (cancelled)
       void api("revoke-measurement", { tokens: [token] }, runtime.api, {
         keepalive: true,
       });
@@ -175,8 +180,10 @@ export const analytics = {
     } catch {
       // Optional storage.
     }
+    return grant !== undefined && !cancelled;
   },
   async setConsent(value: boolean) {
+    if (consent && !value) withdrawals++;
     consent = value;
     rememberPreference(metaConsentKey, value);
     if (value) trackPageViews();
@@ -276,6 +283,7 @@ window.addEventListener("storage", (event) => {
   if (event.key === landingConsentKey || event.key === null)
     setLandingConsent(event.newValue === "yes");
   if (event.key === metaConsentKey || event.key === null) {
+    if (consent && event.newValue !== "yes") withdrawals++;
     consent = event.newValue === "yes";
     if (consent) trackPageViews();
     else {

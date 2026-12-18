@@ -72,6 +72,8 @@ export async function captureFan(_req: Request, b: Record<string, unknown>) {
     (b.rewardId !== undefined && (!pack || b.source !== "stay_close"))
   )
     throw new Error("invalid_request");
+  // PostgreSQL renders UUIDs in lowercase in the outbox and email keys.
+  const requestId = b.requestId.toLowerCase();
   await contactLimit(email, "capture");
   const first = captureTouch(b.firstTouch),
     last = captureTouch(b.lastTouch);
@@ -93,7 +95,7 @@ export async function captureFan(_req: Request, b: Record<string, unknown>) {
         : "capture_fan",
     {
       p_artist: catalog.artistId,
-      p_request: b.requestId,
+      p_request: requestId,
       p_email: email,
       p_language: b.language,
       ...(b.analyticsConsent
@@ -139,7 +141,7 @@ export async function captureFan(_req: Request, b: Record<string, unknown>) {
       .eq("artist_id", catalog.artistId)
       .eq("fan_id", fan)
       .eq("kind", "capture")
-      .eq("dedupe_key", `capture:${b.requestId}`)
+      .eq("dedupe_key", `capture:${requestId}`)
       .maybeSingle();
     if (!error && job) {
       if (job.quarantined_at) delivery = "quarantined";
@@ -186,22 +188,10 @@ export async function captureFan(_req: Request, b: Record<string, unknown>) {
   }
   return {
     measurementToken: b.analyticsConsent
-      ? await token(
-          "measurement",
-          fan,
-          30 * 86400,
-          undefined,
-          b.requestId as string,
-        )
+      ? await token("measurement", fan, 30 * 86400, undefined, requestId)
       : undefined,
-    captureToken: await token(
-      "capture",
-      fan,
-      1800,
-      undefined,
-      b.requestId as string,
-    ),
-    eventId: `capture:${b.requestId}`,
+    captureToken: await token("capture", fan, 1800, undefined, requestId),
+    eventId: `capture:${requestId}`,
     delivery,
     magnetUrl,
     ...(pack && { rewardId: wallpaperPackId, wallpaperLinks }),

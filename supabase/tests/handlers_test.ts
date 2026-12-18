@@ -1307,7 +1307,7 @@ Deno.test(
         throw new Error("unexpected request");
       };
       const capture = await captureFan(new Request("https://example.test"), {
-        requestId,
+        requestId: requestId.toUpperCase(),
         email: "local@example.test",
         source: "support_modal",
         language: "en",
