@@ -223,7 +223,11 @@ export const english = {
       "When checkout is available, Stripe handles payment details and collects your email for guest contributions. We keep the transaction references, amount and status needed to confirm and reconcile contributions. For Vault purchases, we keep the purchase, contact and access records needed to deliver downloads and help you recover access. Supabase stores site records and hosts private files. The site verifies access before issuing temporary links to those files.",
     measurementTitle: "Browser settings and measurement",
     measurement:
-      "The site remembers your language and measurement choices in your browser. It also keeps campaign labels and the release page you arrived on for up to 30 days. If you sign up, we use those details to understand which releases and campaigns bring people to La Cultura. If you allow campaign measurement, Meta Pixel can use cookies and an ad click identifier to measure page and release views, preview starts, signup activity, wallpaper download clicks, and campaign conversions. You can turn Meta measurement off in the footer at any time. Music links take you to services with their own privacy policies.",
+      "The site remembers your language and measurement choices in your browser. It also keeps campaign labels and the release page you arrived on for up to 30 days. If you sign up, we use those details to understand which releases and campaigns bring people to La Cultura. Music links take you to services with their own privacy policies.",
+    metaMeasurement:
+      "If you allow campaign measurement with Meta, Meta Pixel can use cookies and an ad click identifier to measure page views, preview starts, signups and wallpaper download clicks. For eligible signups, checkouts, purchases and Vault unlocks, our server may also send Meta the event, time, page, event ID and, where applicable, the amount and currency through the Conversions API. We include your browser’s user agent (browser and device information) and a hash of your email address after trimming spaces and converting it to lowercase. Meta can use this hash to match your activity to an account.",
+    metaChoices:
+      "We use this information to measure campaigns and attribute conversions to ads. Matching event IDs help Meta count the same action only once. You can choose Meta measurement, site analytics and promotional emails separately. To stop future Meta measurement in this browser, open Privacy settings in the footer, turn off campaign measurement with Meta and save your choices. This does not delete information Meta already received.",
     landingMeasurement:
       "If you allow landing page analytics, we record release page views, preview activity, and clicks on music links. We use a random session ID and campaign labels to understand where visits came from and which links people used. We store these events in Supabase without contact details or raw IP addresses. Our retention policy for these events is 180 days. You can turn off landing page analytics separately in the footer.",
     retentionTitle: "Retention and your choices",
@@ -237,7 +241,7 @@ export const english = {
     essentialOnly: "Essential only",
     allowOptional: "Allow optional",
     optional:
-      "Listening works either way. You choose whether we measure release activity and campaigns.",
+      "Listening works either way. Choose site analytics and Meta ad measurement separately. Meta may receive activity through cookies and our server.",
     essential: "Essential storage",
     essentialHelp:
       "Keeps the site working and remembers your preferences. Always active.",
@@ -245,7 +249,7 @@ export const english = {
     analyticsHelp:
       "Measures visits, previews, and streaming link clicks on this site.",
     marketingHelp:
-      "Shares eligible activity with Meta to measure advertising campaigns.",
+      "We use Meta Pixel and the Conversions API to measure ads. We may share your activity, hashed email and browser information with Meta. This does not sign you up for emails.",
     saveChoices: "Save choices",
     closeSettings: "Cancel",
     error:
@@ -549,7 +553,11 @@ export const spanish: SiteMessages = {
       "Cuando los pagos están disponibles, Stripe gestiona los datos de pago y recopila tu correo para los aportes como invitado. Guardamos las referencias, el importe y el estado de la transacción para confirmar y conciliar los aportes. Para las compras en Vault, guardamos los datos de compra, contacto y acceso necesarios para entregar descargas y ayudarte a recuperar el acceso. Supabase guarda los registros del sitio y aloja archivos privados. El sitio verifica tu acceso antes de generar enlaces temporales a esos archivos.",
     measurementTitle: "Preferencias del navegador y medición",
     measurement:
-      "El sitio recuerda tu idioma y tus preferencias de medición en el navegador. También guarda durante un máximo de 30 días las etiquetas de campaña y la página del lanzamiento por la que llegaste. Si te registras, usamos esos datos para entender qué lanzamientos y campañas traen gente a La Cultura. Si permites la medición de campañas, el píxel de Meta puede usar cookies y un identificador de clic en anuncios para medir visitas al sitio y a lanzamientos, inicios de adelantos, actividad de registro, clics de descarga de wallpapers y conversiones de campañas. Puedes desactivar la medición de Meta en el pie de página en cualquier momento. Los enlaces de música te llevan a servicios con sus propias políticas de privacidad.",
+      "El sitio recuerda tu idioma y tus preferencias de medición en el navegador. También guarda durante un máximo de 30 días las etiquetas de campaña y la página del lanzamiento por la que llegaste. Si te registras, usamos esos datos para entender qué lanzamientos y campañas traen gente a La Cultura. Los enlaces de música te llevan a servicios con sus propias políticas de privacidad.",
+    metaMeasurement:
+      "Si permites la medición de campañas con Meta, el píxel de Meta puede usar cookies y un identificador de clic en anuncios para medir visitas, inicios de adelantos, registros y clics para descargar fondos de pantalla. En determinados registros, inicios de pago, compras y desbloqueos de Vault, nuestro servidor también puede enviar a Meta el evento, la hora, la página, el identificador del evento y, cuando corresponda, el importe y la moneda mediante la API de conversiones. Incluimos el agente de usuario (datos del navegador y del dispositivo) y un código hash de tu correo electrónico que generamos tras quitar los espacios de los extremos y convertirlo a minúsculas. Meta puede usar ese código para asociar tu actividad a una cuenta.",
+    metaChoices:
+      "Usamos estos datos para medir las campañas y atribuir conversiones a los anuncios. Los identificadores de evento coincidentes ayudan a Meta a contar cada acción una sola vez. Puedes elegir por separado la medición con Meta, las estadísticas del sitio y los correos promocionales. Para detener la medición futura con Meta en este navegador, abre Ajustes de privacidad en el pie de página, desactiva la medición de campañas con Meta y guarda tus preferencias. Esto no elimina los datos que Meta ya recibió.",
     landingMeasurement:
       "Si permites las estadísticas de las páginas de música, registramos las visitas a los lanzamientos, la actividad de los adelantos y los clics en enlaces de música. Usamos un identificador de sesión aleatorio y etiquetas de campaña para entender de dónde vienen las visitas y qué enlaces se usan. Guardamos estos eventos en Supabase sin datos de contacto ni direcciones IP sin procesar. Nuestra política de conservación para estos eventos es de 180 días. Puedes desactivar estas estadísticas por separado en el pie de página.",
     retentionTitle: "Conservación de datos y tus opciones",
@@ -563,7 +571,7 @@ export const spanish: SiteMessages = {
     essentialOnly: "Solo lo esencial",
     allowOptional: "Permitir lo opcional",
     optional:
-      "Puedes escuchar música con cualquier opción. Tú decides si medimos la actividad en los lanzamientos y las campañas.",
+      "Puedes escuchar música con cualquier opción. Elige por separado las estadísticas del sitio y la medición de anuncios con Meta. Meta puede recibir datos de actividad mediante cookies y nuestro servidor.",
     essential: "Almacenamiento esencial",
     essentialHelp:
       "Mantiene el sitio en funcionamiento y recuerda tus preferencias. Siempre activo.",
@@ -571,7 +579,7 @@ export const spanish: SiteMessages = {
     analyticsHelp:
       "Mide las visitas, los adelantos y los clics en enlaces de música en este sitio.",
     marketingHelp:
-      "Comparte con Meta la actividad pertinente para medir campañas publicitarias.",
+      "Usamos el píxel de Meta y la API de conversiones para medir los anuncios. Podemos compartir con Meta tu actividad, el hash de tu dirección de correo y datos del navegador. Esto no te suscribe a correos promocionales.",
     saveChoices: "Guardar preferencias",
     closeSettings: "Cancelar",
     error:
