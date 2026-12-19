@@ -155,6 +155,12 @@ Git releases deploy the frontend only. Supabase migrations/functions, email or m
 - Each signed confirmation is valid for 48 hours from its request. The request that actually changes consent to granted gets credit using its own last touch, even on another device. Pending counts still-valid requests awaiting a grant. Expired or withdrawn opt-ins remain in the denominator. Confirmation rate is grant transitions divided by eligible requests from the same cohort. It can mature for 48 hours. No eligible requests means no rate. First-ever grants alone count as new. Resubscriptions contribute to confirmations. Withdrawal reduces the current subscriber total on Overview and preserves historical acquisition.
 - Outcomes begin at migration. Older captures remain unattributed in the all-release count and are excluded from tracked outcomes. The report caps detail at 100 groups and includes every group in totals. Content Studio counts new subscribers from La Cultura requests matching the saved placement tag, campaign, source, organic medium, landing path and creation window. Links are shareable and cannot prove who saw a post.
 
+### Checkout context retention before commerce activation
+
+Sprint 2 must cover checkout context cleanup before enabling commerce. Advertising withdrawal clears the associated checkout context today. Otherwise, keep it only while a payment can still settle or an eligible Meta job needs it. A terminal InitiateCheckout alone is insufficient. Delayed Stripe success can still create Purchase and VaultUnlock jobs.
+
+Clear only `checkout_attempts.meta_context` once payment and fulfillment are final and every associated Meta job is sent, skipped or permanently failed. Recheck under the checkout lock, including pending retries and expired leases. Reconcile abandoned drafts, expired sessions and failed payments against final provider status and the applicable late notification window before cleanup. Define a bounded review deadline for unresolved attempts before launch. Never purge on local expiry alone. This review adds no cleanup process or schedule.
+
 ### Approval gates and rollout
 
 No schedule is installed by migration. Repeat the following in an isolated environment before an approved production rollout. Keep secrets and contact data out of tickets, request logs and screenshots.
