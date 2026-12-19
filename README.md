@@ -171,7 +171,7 @@ No schedule is installed by migration. Repeat the following in an isolated envir
 After separate scheduler approval, use [Supabase Cron, pg_net and Vault](https://supabase.com/docs/guides/functions/schedule-functions). In the dashboard enable the required extensions, create Vault entries `meta_project_url` (trusted project HTTPS origin without trailing slash) and `meta_scheduler_secret` (the dedicated Edge bearer). Restrict Vault and network queue access to trusted operators. Verify no existing scheduler targets this worker. Run once in SQL Editor only after approval.
 
 ```sql
-select cron.schedule('d2fan-meta', '*/2 * * * *', $job$
+select cron.schedule('d2fan-meta', '*/5 * * * *', $job$
   select net.http_post(
     url := (select decrypted_secret from vault.decrypted_secrets where name='meta_project_url')
       || '/functions/v1/scheduled-meta',
@@ -183,6 +183,10 @@ select cron.schedule('d2fan-meta', '*/2 * * * *', $job$
 $job$);
 ```
 
-Expect 720 calls/day, one claim per idle tick and up to ten jobs per call. Jobs wait at least one minute for cancellation. Row locks, two-minute leases and attempt checks fence retries. Six attempts maximum with exponential delay. Check Cron history, HTTP result codes, oldest pending age, failed jobs and expired leases separately. A sent row means Meta acknowledged receipt. Network ambiguity can result in another attempt with the same ID. Browser cancellation needs its scoped token and a working connection. It cannot recall in-flight or accepted events.
+Start at five minutes for low volume. Expect 288 calls/day, one claim per idle tick and up to ten jobs per call. Jobs wait at least one minute for cancellation. Row locks, two-minute leases and attempt checks fence retries. Dispatch requires over 15 seconds remaining for a 10-second network timeout. Expired leases cannot finalize results. Six attempts maximum with exponential delay. If the oldest eligible job repeatedly waits more than one interval, review failures and request approval to shorten the interval to two minutes. Check Cron history, HTTP result codes, oldest pending age, failed jobs and expired leases separately. A sent row means Meta acknowledged receipt. Network ambiguity can result in another attempt with the same ID. Browser cancellation needs its scoped token and a working connection. It cannot recall in-flight or accepted events.
 
 To stop, run `select cron.unschedule('d2fan-meta');`, remove the dedicated worker bearer after approval and verify no new claims. Allow in-flight work to settle. Restore the last verified frontend and affected Edge bundles if necessary. Keep the additive columns, indexes, jobs, consent and audit history. If SQL needs rollback, use a reviewed forward migration restoring prior RPC bodies from the atomic consent, email safety, landing analytics and Studio content migrations. Disable dependent callers first. Dropping the outcome column would lose evidence. Never reset jobs, resend history or change commerce gates during rollback.
+
+### Performance follow-up
+
+The Sprint 1 local production build reported 502.42 kB minified (169.98 kB gzip) for the public entry chunk, above Vite’s 500 kB warning threshold. Compare equivalent production builds and measure mobile loading before prioritizing code splitting. Keep Studio lazy-loaded.

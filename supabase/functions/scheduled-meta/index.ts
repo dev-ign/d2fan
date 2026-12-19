@@ -70,8 +70,15 @@ export const metaWorker = endpoint(
           p_job: job.id,
           p_attempt: job.attempts,
         });
+        // A false result can mean the lease expired during this batch.
+        // Leave expired claims for recovery, never record a consent skip.
+        const remaining = Date.parse(job.lease_until) - Date.now();
+        if (!(remaining > 0)) {
+          result.unresolved++;
+          continue;
+        }
         if (allowed !== true) outcome = "skipped";
-        else if (Date.parse(job.lease_until) > Date.now() + 10_000) {
+        else if (remaining > 15_000) {
           const response = await fetch(
             `https://graph.facebook.com/${version}/${pixel}/events`,
             {
@@ -126,6 +133,7 @@ export const metaWorker = endpoint(
         .eq("kind", "meta")
         .eq("status", "processing")
         .eq("attempts", job.attempts)
+        .gt("lease_until", "now")
         .select("id");
       if (error) throw new Error("database_unavailable");
       result[data?.length ? outcome : "unresolved"]++;

@@ -1243,6 +1243,7 @@ Deno.test(
     const statuses: string[] = [],
       events: Record<string, unknown>[] = [];
     let attempts = 0,
+      leaseMs = 120000,
       permit = true,
       status = 503,
       measured = false;
@@ -1275,7 +1276,7 @@ Deno.test(
               fan_id: fan,
               attempts: ++attempts,
               created_at: new Date(created),
-              lease_until: new Date(Date.now() + 120000),
+              lease_until: new Date(Date.now() + leaseMs),
               payload: { event: "Lead", eventId },
             },
           ]);
@@ -1298,7 +1299,8 @@ Deno.test(
           if (init?.method === "GET") return Response.json([]);
           assert(
             url.searchParams.get("attempts") === "eq." + attempts &&
-              url.searchParams.get("status") === "eq.processing",
+              url.searchParams.get("status") === "eq.processing" &&
+              url.searchParams.get("lease_until") === "gt.now",
           );
           assert(!JSON.stringify(body).includes("sensitive"));
           statuses.push(body.status);
@@ -1328,8 +1330,13 @@ Deno.test(
       permit = true;
       status = 400;
       assert((await (await invoke()).json()).data.failed === 1);
+      leaseMs = 12_000;
+      assert((await (await invoke()).json()).data.retry === 1);
+      leaseMs = -1;
+      permit = false;
+      assert((await (await invoke()).json()).data.unresolved === 1);
       assert(
-        statuses.join(",") === "pending,sent,skipped,failed" &&
+        statuses.join(",") === "pending,sent,skipped,failed,pending" &&
           events.length === 3,
       );
       assert(
