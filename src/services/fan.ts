@@ -8,12 +8,23 @@ import type {
   RewardDownload,
 } from "../../supabase/shared/contracts";
 import { api } from "./api";
-import { runtime } from "../config/runtime";
+import { catalog, runtime } from "../config/runtime";
+
+// Referrers are disabled. Send only a public release slug, never a URL or query.
+function measuredRequest(request: CaptureRequest | CheckoutRequest) {
+  if (!("analyticsConsent" in request) || !request.analyticsConsent)
+    return request;
+  const release = /^\/music\/([a-z0-9-]+)\/?$/.exec(location.pathname)?.[1];
+  return release && Object.hasOwn(catalog.releaseCampaigns, release)
+    ? { ...request, eventRelease: release }
+    : request;
+}
+
 export const fanService = {
   capture: (request: CaptureRequest, testing = false) =>
     api<CaptureResponse>(
       "capture-fan",
-      request,
+      measuredRequest(request),
       testing ? runtime.paymentTestApi : runtime.api,
     ),
   recover: (email: string) =>
@@ -23,7 +34,7 @@ export const checkoutService = {
   create: (request: CheckoutRequest) =>
     api<CheckoutResponse>(
       "create-checkout",
-      request,
+      measuredRequest(request),
       request.operatorTestToken ? runtime.paymentTestApi : runtime.api,
     ),
   status: (token: string) =>

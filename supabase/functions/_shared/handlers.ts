@@ -42,6 +42,7 @@ import {
   stripeModeMatches,
   verifyStripeAccount,
 } from "./payments.ts";
+import { websiteContext } from "./meta-context.ts";
 
 function captureTouch(input: unknown) {
   const touch = boundedAttribution(input);
@@ -60,7 +61,7 @@ function captureTouch(input: unknown) {
   return touch;
 }
 
-export async function captureFan(_req: Request, b: Record<string, unknown>) {
+export async function captureFan(req: Request, b: Record<string, unknown>) {
   const email = normalizeEmail(b.email);
   const pack = b.rewardId === wallpaperPackId;
   if (
@@ -99,7 +100,11 @@ export async function captureFan(_req: Request, b: Record<string, unknown>) {
       p_email: email,
       p_language: b.language,
       ...(b.analyticsConsent
-        ? { p_source: b.source, p_reward_id: pack ? wallpaperPackId : null }
+        ? {
+            p_source: b.source,
+            p_reward_id: pack ? wallpaperPackId : null,
+            p_meta_context: websiteContext(req, b.eventRelease),
+          }
         : pack
           ? { p_reward_id: wallpaperPackId }
           : { p_source: b.source }),
@@ -268,6 +273,9 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
       amount_minor: amount,
       currency: catalog.currency,
       analytics_consent: !guest && b.analyticsConsent === true,
+      ...(!guest && b.analyticsConsent === true && {
+        meta_context: websiteContext(req, b.eventRelease),
+      }),
       payment_mode: config.mode,
       stripe_account_id: config.accountId,
       guest_token_hash: guestHash,
@@ -667,7 +675,7 @@ export async function revokeMeasurement(
     } else if (claims.scope === "status") {
       const { error } = await db()
         .from("checkout_attempts")
-        .update({ analytics_consent: false })
+        .update({ analytics_consent: false, meta_context: null })
         .eq("id", claims.sub)
         .eq("artist_id", catalog.artistId);
       if (error) throw new Error("database_unavailable");
