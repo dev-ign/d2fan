@@ -1,3 +1,4 @@
+import { websiteContext } from "../functions/_shared/meta-context.ts";
 import { metaWorker } from "../functions/scheduled-meta/index.ts";
 import {
   analyticsEvent,
@@ -162,6 +163,7 @@ Deno.test(
           payload.p_reward_id === "la_cultura_wallpapers" &&
             payload.p_opt_in === false,
         );
+        assert(!("p_meta_context" in payload));
         assert(payload.p_first.utm_source === "instagram");
         assert(payload.p_first.landing_path === undefined);
         assert(!payload.p_first.release && !payload.p_first.campaign_id);
@@ -193,7 +195,9 @@ Deno.test(
       }
       throw new Error("unexpected fixture request");
     };
-    const req = new Request("https://preview.example.com");
+    const req = new Request("https://preview.example.com", {
+      headers: { "user-agent": "Rejected/1" },
+    });
     try {
       const body = {
         requestId,
@@ -1224,7 +1228,7 @@ Deno.test(
     const original = globalThis.fetch;
     const settings = {
       META_SCHEDULER_SECRET: "independent-local-worker-secret",
-      META_API_VERSION: "v24.0",
+      META_API_VERSION: "v26.0",
       META_PIXEL_ID: "123456789",
       META_CAPI_ACCESS_TOKEN: "local-placeholder",
       PUBLIC_SITE_URL: "https://example.test",
@@ -1239,6 +1243,15 @@ Deno.test(
       fan = crypto.randomUUID(),
       id = crypto.randomUUID();
     const eventId = "capture:" + requestId;
+    const agent = "Mozilla/5.0 (Test Browser) Example/123.4";
+    let context: Record<string, unknown> = {};
+    let payload: Record<string, unknown> = { event: "Lead", eventId };
+    for (const value of [undefined, " ", "a".repeat(1025), "bad\tvalue"]) {
+      const req = new Request("https://example.test", {
+        headers: value ? { "user-agent": value } : {},
+      });
+      assert(websiteContext(req, "cafe") === null);
+    }
     const created = Date.now() - 120000;
     const statuses: string[] = [],
       events: Record<string, unknown>[] = [];
@@ -1262,6 +1275,8 @@ Deno.test(
         if (url.pathname.endsWith("/rpc/check_rate"))
           return Response.json(true);
         if (url.pathname.endsWith("/rpc/capture_measured_fan")) {
+          context = body.p_meta_context;
+          assert(context.userAgent === agent && context.release === "cafe");
           measured =
             body.p_request === requestId &&
             body.p_opt_in === false &&
@@ -1277,16 +1292,19 @@ Deno.test(
               attempts: ++attempts,
               created_at: new Date(created),
               lease_until: new Date(Date.now() + leaseMs),
-              payload: { event: "Lead", eventId },
+              payload,
             },
           ]);
         if (url.pathname.endsWith("/fans"))
           return Response.json({ email_normalized: "local@example.test" });
-        if (url.pathname.endsWith("/rpc/meta_dispatch_allowed"))
+        if (url.pathname.endsWith("/rpc/meta_dispatch_context"))
           return Response.json(
-            permit && body.p_attempt === attempts && body.p_job === id,
+            permit && body.p_attempt === attempts && body.p_job === id
+              ? context
+              : null,
           );
         if (url.hostname === "graph.facebook.com") {
+          assert(url.pathname === "/v26.0/123456789/events");
           events.push(body.data[0]);
           return Response.json(
             status === 200
@@ -1303,19 +1321,28 @@ Deno.test(
               url.searchParams.get("lease_until") === "gt.now",
           );
           assert(!JSON.stringify(body).includes("sensitive"));
+          if (!context.userAgent)
+            assert(body.last_error === "missing_browser_context");
           statuses.push(body.status);
           return Response.json([{ id }]);
         }
         throw new Error("unexpected request");
       };
-      const capture = await captureFan(new Request("https://example.test"), {
-        requestId: requestId.toUpperCase(),
-        email: "local@example.test",
-        source: "support_modal",
-        language: "en",
-        emailMarketing: false,
-        analyticsConsent: true,
-      });
+      const capture = await captureFan(
+        new Request("https://example.test", {
+          headers: { "user-agent": agent },
+        }),
+        {
+          eventRelease: "cafe",
+          client_user_agent: "Spoof/1",
+          requestId: requestId.toUpperCase(),
+          email: "local@example.test",
+          source: "support_modal",
+          language: "en",
+          emailMarketing: false,
+          analyticsConsent: true,
+        },
+      );
       assert(
         measured && capture.eventId === eventId && capture.measurementToken,
       );
@@ -1343,10 +1370,37 @@ Deno.test(
         events.every(
           (e) =>
             e.event_name === "Lead" &&
+            (e.user_data as Record<string, unknown>).client_user_agent ===
+              agent &&
+            e.action_source === "website" &&
+            e.event_source_url === "https://example.test/music/cafe" &&
             e.event_id === capture.eventId &&
             e.event_time === Math.floor(created / 1000) &&
             !JSON.stringify(e).includes("@"),
         ),
+      );
+      permit = true;
+      leaseMs = 120000;
+      status = 200;
+      context = {};
+      assert((await (await invoke()).json()).data.failed === 1);
+      assert(events.length === 3 && statuses.at(-1) === "failed");
+      context = { userAgent: "Checkout/1" };
+      payload = {
+        event: "Purchase",
+        eventId: "purchase:" + id,
+        amountMinor: 525,
+        currency: "usd",
+      };
+      assert((await (await invoke()).json()).data.sent === 1);
+      const purchase = events.at(-1)!;
+      assert(
+        purchase.event_id === payload.eventId &&
+          (purchase.user_data as Record<string, unknown>).client_user_agent ===
+            "Checkout/1" &&
+          (purchase.custom_data as Record<string, unknown>).currency ===
+            "USD" &&
+          (purchase.custom_data as Record<string, unknown>).value === 5.25,
       );
     } finally {
       globalThis.fetch = original;

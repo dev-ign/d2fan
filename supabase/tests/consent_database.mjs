@@ -17,14 +17,14 @@ const legacySnapshot = (observer, fan) =>
   'fan',(select to_jsonb(f) from fans f where id='${fan}'),
   'requests',(select jsonb_agg((to_jsonb(r)-'email_consent_status' - array(
     select key from jsonb_each(to_jsonb(r))
-    where key='subscription_outcome' and value='null'::jsonb
+    where key in ('subscription_outcome','meta_context') and value='null'::jsonb
   )) order by id) from capture_requests r where fan_id='${fan}'),
   'consent',(select jsonb_agg(to_jsonb(c) order by id) from consent_records c where fan_id='${fan}'),
   'events',(select jsonb_agg(to_jsonb(e) order by id) from fan_events e where fan_id='${fan}'),
   'jobs',(select jsonb_agg(to_jsonb(j) order by id) from delivery_jobs j where fan_id='${fan}'),
   'checkouts',(select jsonb_agg((to_jsonb(a) - array(
     select key from jsonb_each(to_jsonb(a))
-    where key in ('payment_mode','stripe_account_id','guest_token_hash') and value='null'::jsonb
+    where key in ('payment_mode','stripe_account_id','guest_token_hash','meta_context') and value='null'::jsonb
   )) order by id) from checkout_attempts a where fan_id='${fan}'),
   'purchases',(select jsonb_agg(to_jsonb(p) order by id) from purchases p where fan_id='${fan}'),
   'entitlements',(select jsonb_agg(to_jsonb(u) order by id) from vault_unlocks u where fan_id='${fan}'),
@@ -1278,7 +1278,7 @@ export async function testConsentDatabase({
   // A second invocation must skip the leased row even before commit.
   const metaRequest = crypto.randomUUID();
   await service.query(
-    `select capture_measured_fan('${artist}','${metaRequest}','${email}','en','stay_close','{}','{}',false,'meta-test','la_cultura_wallpapers')`,
+    `select capture_measured_fan('${artist}','${metaRequest}','${email}','en','stay_close','{}','{}',false,'meta-test','la_cultura_wallpapers','{"userAgent":"Browser/1"}')`,
   );
   await observer.query(`update delivery_jobs set created_at=now()-interval '2 minutes'
     where dedupe_key='meta:capture:${metaRequest}'`);

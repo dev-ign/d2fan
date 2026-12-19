@@ -102,8 +102,8 @@ assert.equal(
 );
 const attempt = crypto.randomUUID();
 await db.query(
-  "insert into checkout_attempts(id,artist_id,fan_id,purpose,item_slug,amount_minor,currency,stripe_session_id,analytics_consent) values($1,$2,$3,'vault_unlock','accion-wallpaper',500,'usd','cs_test',true)",
-  [attempt, artist, fan],
+  "insert into checkout_attempts(id,artist_id,fan_id,purpose,item_slug,amount_minor,currency,stripe_session_id,analytics_consent,meta_context) values($1,$2,$3,'vault_unlock','accion-wallpaper',500,'usd','cs_test',true,$4)",
+  [attempt, artist, fan, { userAgent: "Checkout/1" }],
 );
 await assert.rejects(
   db.query("select fulfill_checkout($1,$2,$3,$4,$5,$6,$7)", [
@@ -289,14 +289,14 @@ await db.query("select update_email_consent($1,$2,$3)", [
   "revoked",
 ]);
 const leadRequest = crypto.randomUUID();
-const measured = (id, email, optIn, first, last) =>
+const measured = (id, email, optIn, first, last, userAgent = "Lead/1") =>
   db.query(
-    "select capture_measured_fan($1,$2,$3,'es','stay_close',$4,$5,$6,'fingerprint',null) as fan",
-    [artist, id, email, first, last, optIn],
+    "select capture_measured_fan($1,$2,$3,'es','stay_close',$4,$5,$6,'fingerprint',null,$7) as fan",
+    [artist, id, email, first, last, optIn, { userAgent }],
   );
 const lead = () => measured(leadRequest, "fan@example.com", false, {}, {});
 await lead();
-await lead();
+await measured(leadRequest, "fan@example.com", false, {}, {}, "Retry/2");
 await measured(request, "fan@example.com", true, {}, {});
 assert.equal(
   (
@@ -305,6 +305,15 @@ assert.equal(
     )
   ).rows[0].n,
   1,
+);
+await db.query(
+  "insert into delivery_jobs(artist_id,fan_id,kind,dedupe_key,payload) values($1,$2,'meta',$3,$4)",
+  [
+    artist,
+    fan,
+    "meta:checkout:" + attempt,
+    { event: "InitiateCheckout", eventId: "checkout:" + attempt },
+  ],
 );
 assert.equal((await db.query("select id from claim_jobs()")).rows.length, 0);
 await db.query(
@@ -324,6 +333,17 @@ const allowed = async (job, attempt = job.attempts) =>
       attempt,
     ])
   ).rows[0].allowed;
+const context = async (job, n = job.attempts) =>
+  (await db.query("select meta_dispatch_context($1,$2) as ctx", [job.id, n]))
+    .rows[0].ctx;
+assert.deepEqual(await context(leadJob), { userAgent: "Lead/1" });
+assert.equal(await context(leadJob, 0), null);
+for (const key of ["checkout", "purchase", "unlock"]) {
+  const job = claimed.rows.find((row) =>
+    row.dedupe_key.startsWith("meta:" + key + ":"),
+  );
+  assert.deepEqual(await context(job), { userAgent: "Checkout/1" });
+}
 assert.equal(await allowed(leadJob), true);
 assert.equal(await allowed(leadJob, 0), false);
 await db.query("update delivery_jobs set status='skipped' where id=$1", [
@@ -331,6 +351,15 @@ await db.query("update delivery_jobs set status='skipped' where id=$1", [
 ]);
 await lead();
 assert.equal(await allowed(leadJob), false);
+assert.equal(await context(leadJob), null);
+assert.equal(
+  (
+    await db.query(
+      "select count(*)::int n from capture_requests where meta_context is not null",
+    )
+  ).rows[0].n,
+  0,
+);
 const purchaseJob = claimed.rows.find((row) =>
   row.dedupe_key.startsWith("meta:purchase:"),
 );
@@ -340,6 +369,7 @@ await db.query(
   [attempt],
 );
 assert.equal(await allowed(purchaseJob), false);
+assert.equal(await context(purchaseJob), null);
 await db.query(
   "update delivery_jobs set attempts=6,lease_until=now()-interval '1 minute' where id=$1",
   [purchaseJob.id],
@@ -738,6 +768,8 @@ console.log(
 );
 for (const signature of [
   "public.claim_jobs()",
+  "public.meta_dispatch_context(uuid,integer)",
+  "public.capture_measured_fan(text,uuid,text,text,text,jsonb,jsonb,boolean,text,text,jsonb)",
   "public.meta_dispatch_allowed(uuid,integer)",
   "public.capture_measured_fan(text,uuid,text,text,text,jsonb,jsonb,boolean,text,text)",
   "public.artist_studio_report(text,text)",
