@@ -15,7 +15,10 @@ const rpcCatalog = (observer) =>
 const legacySnapshot = (observer, fan) =>
   observer.query(`select json_build_object(
   'fan',(select to_jsonb(f) from fans f where id='${fan}'),
-  'requests',(select jsonb_agg(to_jsonb(r)-'email_consent_status' order by id) from capture_requests r where fan_id='${fan}'),
+  'requests',(select jsonb_agg((to_jsonb(r)-'email_consent_status' - array(
+    select key from jsonb_each(to_jsonb(r))
+    where key='subscription_outcome' and value='null'::jsonb
+  )) order by id) from capture_requests r where fan_id='${fan}'),
   'consent',(select jsonb_agg(to_jsonb(c) order by id) from consent_records c where fan_id='${fan}'),
   'events',(select jsonb_agg(to_jsonb(e) order by id) from fan_events e where fan_id='${fan}'),
   'jobs',(select jsonb_agg(to_jsonb(j) order by id) from delivery_jobs j where fan_id='${fan}'),
@@ -1191,6 +1194,12 @@ export async function testConsentDatabase({
   await first.query("commit");
   assert.equal(await replay, "f");
   assert.equal((await state(duplicate.fan)).events, 1);
+  assert.equal(
+    await observer.query(
+      `select count(*) from capture_requests where fan_id='${duplicate.fan}' and subscription_outcome='new'`,
+    ),
+    "1",
+  );
 
   for (const legacyWrite of [false, true]) {
     const rollback = await setup();
@@ -1265,6 +1274,19 @@ export async function testConsentDatabase({
   console.log(
     "PASS: concurrent identical capture retries preserve one fan, request, event, pending consent and job",
   );
+
+  // A second invocation must skip the leased row even before commit.
+  const metaRequest = crypto.randomUUID();
+  await service.query(
+    `select capture_measured_fan('${artist}','${metaRequest}','${email}','en','stay_close','{}','{}',false,'meta-test','la_cultura_wallpapers')`,
+  );
+  await observer.query(`update delivery_jobs set created_at=now()-interval '2 minutes'
+    where dedupe_key='meta:capture:${metaRequest}'`);
+  const claim = `select count(*) from claim_jobs() where dedupe_key='meta:capture:${metaRequest}'`;
+  await first.query("begin");
+  assert.equal(await first.query(claim), "1");
+  assert.equal(await second.query(claim), "0");
+  await first.query("commit");
 
   const independentFirst = await setup();
   const independentSecond = await setup();

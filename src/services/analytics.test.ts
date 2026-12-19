@@ -248,3 +248,20 @@ it("records consented release events using sanitized tab-entry attribution with 
   expect(api).toHaveBeenCalledTimes(5);
   expect(sessionStorage).toHaveLength(0);
 });
+
+it("cancels a late measurement token when consent was withdrawn during capture", async () => {
+  await analytics.setConsent(true);
+  const grant = analytics.measurementGrant();
+  await analytics.setConsent(false);
+  await analytics.setConsent(true);
+  expect(analytics.remember("late-token", grant)).toBe(false);
+  expect(analytics.remember("new-token", analytics.measurementGrant())).toBe(
+    true,
+  );
+  expect(api).toHaveBeenCalledWith(
+    "revoke-measurement",
+    { tokens: ["late-token"] },
+    runtime.api,
+    { keepalive: true },
+  );
+});

@@ -119,6 +119,7 @@ export function SupportDialog({
     setMessage("");
     try {
       if (!captureToken.current) {
+        const grant = testAuthorized ? undefined : analytics.measurementGrant();
         const result = await fanService.capture(
           {
             requestId: captureId.current,
@@ -126,7 +127,7 @@ export function SupportDialog({
             language,
             source: "support_modal",
             emailMarketing: testAuthorized ? false : optIn,
-            analyticsConsent: !testAuthorized && analytics.allowed(),
+            analyticsConsent: grant !== undefined,
             ...attribution(),
             ...(testAuthorized
               ? {
@@ -143,17 +144,23 @@ export function SupportDialog({
           return;
         }
         captureToken.current = result.data.captureToken;
-        if (result.data.measurementToken)
-          analytics.remember(result.data.measurementToken);
-        analytics.track("Lead", {}, result.data.eventId);
+        if (
+          result.data.measurementToken &&
+          analytics.remember(result.data.measurementToken, grant)
+        ) {
+          analytics.track("Lead", {}, result.data.eventId);
+        }
       }
+      const checkoutGrant = testAuthorized
+        ? undefined
+        : analytics.measurementGrant();
       const result = await checkoutService.create({
         requestId: attemptId.current,
         captureToken: captureToken.current,
         purpose: "vault_unlock",
         amountMinor: minor ?? undefined,
         itemSlug: item.slug,
-        analyticsConsent: !testAuthorized && analytics.allowed(),
+        analyticsConsent: checkoutGrant !== undefined,
         ...(testAuthorized ? { operatorTestToken: operatorToken } : {}),
       });
       if (!result.success) {
@@ -165,14 +172,18 @@ export function SupportDialog({
       } catch {
         /* Return fragment carries the scoped token. */
       }
-      analytics.remember(result.data.statusToken);
+      const measured = analytics.remember(
+        result.data.statusToken,
+        checkoutGrant,
+      );
       setCheckout(result.data);
       setStep(3);
-      analytics.track(
-        "InitiateCheckout",
-        { value: (minor ?? 0) / 100, currency: "USD" },
-        result.data.eventId,
-      );
+      if (measured)
+        analytics.track(
+          "InitiateCheckout",
+          { value: (minor ?? 0) / 100, currency: "USD" },
+          result.data.eventId,
+        );
     } finally {
       busy.current = false;
       setLoading(false);

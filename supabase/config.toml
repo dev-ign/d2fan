@@ -25,6 +25,8 @@ verify_jwt = false
 verify_jwt = false
 [functions.scheduled-messaging]
 verify_jwt = false
+[functions.scheduled-meta]
+verify_jwt = false
 [functions.analytics-event]
 verify_jwt = false
 

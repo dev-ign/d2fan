@@ -54,7 +54,9 @@ export async function rpc<T>(
     // The capture RPCs raise this fixed exception before writing on a
     // conflicting replay. P0001 alone is generic.
     if (
-      (name === "capture_fan" || name === "capture_fan_with_reward") &&
+      (name === "capture_fan" ||
+        name === "capture_fan_with_reward" ||
+        name === "capture_measured_fan") &&
       error.code === "P0001" &&
       error.message === "request_conflict"
     )
@@ -193,7 +195,7 @@ const messages: Record<string, string> = {
 };
 export function endpoint(
   handler: (req: Request, body: Record<string, unknown>) => Promise<unknown>,
-  options: { worker?: boolean } = {},
+  options: { worker?: boolean | "meta" } = {},
 ) {
   return async (req: Request) => {
     const origin = req.headers.get("origin");
@@ -237,7 +239,7 @@ export function endpoint(
       if (options.worker) {
         if (
           req.headers.get("authorization") !==
-          `Bearer ${env("SCHEDULER_SECRET")}`
+          `Bearer ${env(options.worker === "meta" ? "META_SCHEDULER_SECRET" : "SCHEDULER_SECRET")}`
         )
           throw new Error("unauthorized");
       } else await limited(req, new URL(req.url).pathname);

@@ -43,6 +43,23 @@ import {
   verifyStripeAccount,
 } from "./payments.ts";
 
+function captureTouch(input: unknown) {
+  const touch = boundedAttribution(input);
+  const campaigns: Record<string, string> = catalog.releaseCampaigns;
+  if (!Object.hasOwn(campaigns, touch.release)) delete touch.release;
+  const landing = touch.landing_path?.slice("/music/".length);
+  if (touch.landing_path !== "/" && !Object.hasOwn(campaigns, landing))
+    delete touch.landing_path;
+  // A later untagged release can differ from the original tagged landing.
+  if (
+    !landing ||
+    !Object.hasOwn(campaigns, landing) ||
+    touch.campaign_id !== campaigns[landing]
+  )
+    delete touch.campaign_id;
+  return touch;
+}
+
 export async function captureFan(_req: Request, b: Record<string, unknown>) {
   const email = normalizeEmail(b.email);
   const pack = b.rewardId === wallpaperPackId;
@@ -55,9 +72,11 @@ export async function captureFan(_req: Request, b: Record<string, unknown>) {
     (b.rewardId !== undefined && (!pack || b.source !== "stay_close"))
   )
     throw new Error("invalid_request");
+  // PostgreSQL renders UUIDs in lowercase in the outbox and email keys.
+  const requestId = b.requestId.toLowerCase();
   await contactLimit(email, "capture");
-  const first = boundedAttribution(b.firstTouch),
-    last = boundedAttribution(b.lastTouch);
+  const first = captureTouch(b.firstTouch),
+    last = captureTouch(b.lastTouch);
   const fingerprint = await digest(
     JSON.stringify([
       email,
@@ -69,13 +88,21 @@ export async function captureFan(_req: Request, b: Record<string, unknown>) {
     ]),
   );
   const fan = await rpc<string>(
-    pack ? "capture_fan_with_reward" : "capture_fan",
+    b.analyticsConsent
+      ? "capture_measured_fan"
+      : pack
+        ? "capture_fan_with_reward"
+        : "capture_fan",
     {
       p_artist: catalog.artistId,
-      p_request: b.requestId,
+      p_request: requestId,
       p_email: email,
       p_language: b.language,
-      ...(pack ? { p_reward_id: wallpaperPackId } : { p_source: b.source }),
+      ...(b.analyticsConsent
+        ? { p_source: b.source, p_reward_id: pack ? wallpaperPackId : null }
+        : pack
+          ? { p_reward_id: wallpaperPackId }
+          : { p_source: b.source }),
       p_first: first,
       p_last: last,
       p_opt_in: b.emailMarketing,
@@ -102,11 +129,6 @@ export async function captureFan(_req: Request, b: Record<string, unknown>) {
       );
     }
   }
-  if (b.analyticsConsent)
-    await enqueue(fan, "meta", `meta:capture:${b.requestId}`, {
-      event: "Lead",
-      eventId: `capture:${b.requestId}`,
-    });
   let delivery: EmailDeliveryStatus = "unknown";
   try {
     // The capture RPC has validated this request's fingerprint and canonical fan.
@@ -119,7 +141,7 @@ export async function captureFan(_req: Request, b: Record<string, unknown>) {
       .eq("artist_id", catalog.artistId)
       .eq("fan_id", fan)
       .eq("kind", "capture")
-      .eq("dedupe_key", `capture:${b.requestId}`)
+      .eq("dedupe_key", `capture:${requestId}`)
       .maybeSingle();
     if (!error && job) {
       if (job.quarantined_at) delivery = "quarantined";
@@ -166,22 +188,10 @@ export async function captureFan(_req: Request, b: Record<string, unknown>) {
   }
   return {
     measurementToken: b.analyticsConsent
-      ? await token(
-          "measurement",
-          fan,
-          30 * 86400,
-          undefined,
-          b.requestId as string,
-        )
+      ? await token("measurement", fan, 30 * 86400, undefined, requestId)
       : undefined,
-    captureToken: await token(
-      "capture",
-      fan,
-      1800,
-      undefined,
-      b.requestId as string,
-    ),
-    eventId: `capture:${b.requestId}`,
+    captureToken: await token("capture", fan, 1800, undefined, requestId),
+    eventId: `capture:${requestId}`,
     delivery,
     magnetUrl,
     ...(pack && { rewardId: wallpaperPackId, wallpaperLinks }),

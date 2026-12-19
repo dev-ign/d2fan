@@ -157,6 +157,7 @@ export function FanCaptureForm({ releaseSlug }: { releaseSlug?: string }) {
     setFailure(undefined);
     try {
       requestAttribution.current ??= attribution();
+      const grant = analytics.measurementGrant();
       const result = await fanService.capture({
         requestId: request.current,
         email: normalized,
@@ -164,24 +165,26 @@ export function FanCaptureForm({ releaseSlug }: { releaseSlug?: string }) {
         // Keep the existing invitation source; attribution adds the route's release.
         source: "stay_close",
         emailMarketing: optIn,
-        analyticsConsent: analytics.allowed(),
+        analyticsConsent: grant !== undefined,
         ...(pack && { rewardId: wallpaperPackId }),
         ...requestAttribution.current,
       });
       if (result.success) {
-        if (result.data.measurementToken)
-          analytics.remember(result.data.measurementToken);
         setCapture(result.data);
         setState("success");
-        analytics.track(
-          "Lead",
-          {
-            ...(releaseSlug && { release_slug: releaseSlug }),
-            placement,
-            language,
-          },
-          result.data.eventId,
-        );
+        if (
+          result.data.measurementToken &&
+          analytics.remember(result.data.measurementToken, grant)
+        )
+          analytics.track(
+            "Lead",
+            {
+              ...(releaseSlug && { release_slug: releaseSlug }),
+              placement,
+              language,
+            },
+            result.data.eventId,
+          );
       } else {
         setState("error");
         if (result.error.code === "request_conflict") {

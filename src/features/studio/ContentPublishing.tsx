@@ -355,13 +355,17 @@ function PlacementAcquisition({
             <dt>Reward requests</dt>
             <dd>{report.data.requests}</dd>
           </div>
+          <div>
+            <dt>New subscribers</dt>
+            <dd>{report.data.acquired ?? "—"}</dd>
+          </div>
         </dl>
       ) : (
         <StudioLoad error={report.error} retry={report.retry} />
       )}
       <p className="content-field-note">
-        Counts use the last recorded campaign touch. Shared links can carry
-        traffic from multiple posts.
+        New subscribers count first confirmations from tracked reward requests.
+        Shared links can carry traffic from multiple posts.
       </p>
     </section>
   );

@@ -320,6 +320,7 @@
 }
 .content-acquisition {
   display: flex;
+  flex-wrap: wrap;
   gap: 16px;
   margin: 0 0 8px;
 }
