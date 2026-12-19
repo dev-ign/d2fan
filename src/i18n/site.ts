@@ -579,7 +579,7 @@ export const spanish: SiteMessages = {
     analyticsHelp:
       "Mide las visitas, los adelantos y los clics en enlaces de música en este sitio.",
     marketingHelp:
-      "Usamos el píxel de Meta y la API de conversiones para medir los anuncios. Podemos compartir con Meta tu actividad, el hash de tu correo y datos del navegador. Esto no te suscribe a correos promocionales.",
+      "Usamos el píxel de Meta y la API de conversiones para medir los anuncios. Podemos compartir con Meta tu actividad, el hash de tu dirección de correo y datos del navegador. Esto no te suscribe a correos promocionales.",
     saveChoices: "Guardar preferencias",
     closeSettings: "Cancelar",
     error:
