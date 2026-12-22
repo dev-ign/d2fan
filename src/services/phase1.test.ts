@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import {
   amountFromInput,
   normalizeEmail,
@@ -88,4 +88,38 @@ describe("attribution", () => {
       landing_path: "/music/accion",
     });
   });
+});
+
+it("blocks payment requests from preview and local builds targeting production, even with flags enabled", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubEnv("VITE_SUPABASE_URL", "https://ylpioamwlgunckivzwof.supabase.co");
+  vi.stubEnv("VITE_COMMERCE_ENABLED", "true");
+  vi.stubEnv("VITE_SUPPORT_ENABLED", "true");
+  try {
+    for (const deployment of ["preview", "development", "production"]) {
+      vi.resetModules();
+      vi.stubEnv("VITE_VERCEL_ENV", deployment);
+      vi.stubEnv("PROD", deployment !== "development");
+      const { runtime } = await import("../config/runtime");
+      expect(runtime.api).toBeTruthy();
+      expect(runtime.supportEnabled || runtime.commerceEnabled).toBe(false);
+      const { checkoutService, fanService, vaultService } =
+        await import("./fan");
+      await checkoutService.create({
+        purpose: "tip",
+        amountMinor: 500,
+        requestId: crypto.randomUUID(),
+        guestToken: crypto.randomUUID(),
+      });
+      await checkoutService.status("fixture");
+      await fanService.recover("test@example.com");
+      await vaultService.redeem("fixture");
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  }
 });

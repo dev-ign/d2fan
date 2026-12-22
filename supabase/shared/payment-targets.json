@@ -1,0 +1,5 @@
+{
+  "productionSite": "https://jonaferreira.com",
+  "productionProject": "https://ylpioamwlgunckivzwof.supabase.co",
+  "localProjects": ["http://localhost:54321", "http://127.0.0.1:54321"]
+}

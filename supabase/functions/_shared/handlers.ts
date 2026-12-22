@@ -38,6 +38,8 @@ import {
   checkoutSessionIdMatches,
   checkoutUrl,
   paymentConfiguration,
+  paymentContext,
+  scopedPurchases,
   stripe,
   stripeModeMatches,
   verifyStripeAccount,
@@ -213,7 +215,7 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
       : !operator && Deno.env.get("COMMERCE_ENABLED") !== "true"
   )
     throw new Error("commerce_disabled");
-  const config = paymentConfiguration();
+  const config = paymentConfiguration(req);
   if (!guest && config.mode !== "test") throw new Error("commerce_disabled");
 
   let guestHash: string | null = null;
@@ -261,6 +263,8 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
   await verifyStripeAccount(payments, config);
   if (item) await signedFile(item.slug);
 
+  const measured =
+    config.mode === "live" && !guest && b.analyticsConsent === true;
   const client = db();
   const itemSlug = item?.slug ?? null;
   const { error: insertError } = await client.from("checkout_attempts").upsert(
@@ -272,8 +276,8 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
       item_slug: itemSlug,
       amount_minor: amount,
       currency: catalog.currency,
-      analytics_consent: !guest && b.analyticsConsent === true,
-      ...(!guest && b.analyticsConsent === true && {
+      analytics_consent: measured,
+      ...(measured && {
         meta_context: websiteContext(req, b.eventRelease),
       }),
       payment_mode: config.mode,
@@ -410,7 +414,7 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
       { onConflict: "event_id", ignoreDuplicates: true },
     );
     if (eventError) throw new Error("database_unavailable");
-    if (attempt.analytics_consent && b.analyticsConsent === true)
+    if (attempt.analytics_consent && measured)
       await enqueue(fanId, "meta", `meta:checkout:${attempt.id}`, {
         event: "InitiateCheckout",
         eventId,
@@ -421,21 +425,30 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
   return { attemptId: attempt.id, statusToken, url, eventId };
 }
 export async function checkoutStatus(
-  _req: Request,
+  req: Request,
   b: Record<string, unknown>,
 ): Promise<CheckoutStatus> {
   const claims = await verify(b.token, "status");
+  const context = paymentContext(req);
   const { data: a, error } = await db()
     .from("checkout_attempts")
     .select("*")
     .eq("id", claims.sub)
     .eq("artist_id", catalog.artistId)
     .single();
-  if (error || !a) throw new Error("unauthorized");
+  if (
+    error ||
+    !a ||
+    a.payment_mode !== context.mode ||
+    a.stripe_account_id !== context.accountId ||
+    (!(a.status === "draft" && a.stripe_session_id === null) &&
+      !checkoutSessionIdMatches(a.stripe_session_id, context.mode))
+  )
+    throw new Error("unauthorized");
   let resumeUrl: string | undefined;
   if (a.status === "pending_payment" && checkoutUrl(a.checkout_url)) {
     try {
-      const config = paymentConfiguration();
+      const config = paymentConfiguration(req);
       const enabled =
         a.purpose === "tip"
           ? Deno.env.get("SUPPORT_ENABLED") === "true"
@@ -443,7 +456,7 @@ export async function checkoutStatus(
             (Deno.env.get("COMMERCE_ENABLED") === "true" ||
               (Deno.env.get("ACCION_TEST_CHECKOUT") === "true" &&
                 site() === "http://localhost:5173"));
-      if (enabled && attemptModeMatches(a, config)) resumeUrl = a.checkout_url;
+      if (enabled) resumeUrl = a.checkout_url;
     } catch {
       // Financial status remains readable after checkout admission is withdrawn.
     }
@@ -462,6 +475,8 @@ export async function checkoutStatus(
     const { data: p, error: pError } = await db()
       .from("purchases")
       .select("id,status")
+      .eq("artist_id", catalog.artistId)
+      .eq("stripe_checkout_session_id", a.stripe_session_id)
       .eq("checkout_attempt_id", a.id)
       .single();
     if (pError || !p) throw new Error("database_unavailable");
@@ -491,15 +506,13 @@ export async function checkoutStatus(
   }
   return result;
 }
-export async function redeemVault(_req: Request, b: Record<string, unknown>) {
+export async function redeemVault(req: Request, b: Record<string, unknown>) {
   const claims = await verify(b.token, "access");
-  const { data: p, error } = await db()
-    .from("purchases")
-    .select("id,fan_id,vault_item_slug,status")
+  const { data: p, error } = await scopedPurchases(paymentContext(req))
     .eq("id", claims.sub)
-    .eq("artist_id", catalog.artistId)
+    .eq("purpose", "vault_unlock")
     .single();
-  if (error || !p || p.status === "refunded" || !p.vault_item_slug)
+  if (error || !p || !p.fan_id || !p.vault_item_slug)
     throw new Error("unauthorized");
   const { data: u } = await db()
     .from("vault_unlocks")
@@ -523,7 +536,7 @@ export async function redeemVault(_req: Request, b: Record<string, unknown>) {
   };
 }
 export async function recoverAccess(
-  _req: Request,
+  req: Request,
   b: Record<string, unknown>,
 ): Promise<RecoveryResponse> {
   const email = normalizeEmail(b.email);
@@ -534,6 +547,7 @@ export async function recoverAccess(
       message:
         "Email recovery is currently disabled. Existing download links still work.",
     };
+  paymentContext(req);
   await contactLimit(email, "recovery");
   const { data: fan, error } = await db()
     .from("fans")

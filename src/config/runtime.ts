@@ -1,14 +1,30 @@
 import catalog from "../../supabase/shared/catalog.json" with { type: "json" };
+import targets from "../../supabase/shared/payment-targets.json";
 export { catalog };
 const pixelId = import.meta.env.VITE_META_PIXEL_ID?.trim() ?? "";
 const pixelConfigured = /^\d{8,20}$/.test(pixelId);
 const vercelEnvironment = import.meta.env.VITE_VERCEL_ENV;
+const project = import.meta.env.VITE_SUPABASE_URL;
+const paymentAllowed = import.meta.env.PROD
+  ? location.origin === targets.productionSite &&
+    vercelEnvironment === "production" &&
+    project === targets.productionProject
+  : import.meta.env.DEV &&
+    !vercelEnvironment &&
+    location.protocol === "http:" &&
+    ["localhost", "127.0.0.1"].includes(location.hostname) &&
+    targets.localProjects.includes(project);
+
 export const runtime = {
+  paymentApi: paymentAllowed ? `${project}/functions/v1` : "",
   laCulturaWallpapers: import.meta.env.VITE_LA_CULTURA_WALLPAPERS === "true",
-  supportEnabled: import.meta.env.VITE_SUPPORT_ENABLED === "true",
-  commerceEnabled: import.meta.env.VITE_COMMERCE_ENABLED === "true",
+  supportEnabled:
+    paymentAllowed && import.meta.env.VITE_SUPPORT_ENABLED === "true",
+  commerceEnabled:
+    paymentAllowed && import.meta.env.VITE_COMMERCE_ENABLED === "true",
   paymentSupportEmail: import.meta.env.VITE_PAYMENT_SUPPORT_EMAIL?.trim() ?? "",
   paymentTestApi:
+    paymentAllowed &&
     import.meta.env.DEV &&
     location.protocol === "http:" &&
     location.hostname === "localhost" &&

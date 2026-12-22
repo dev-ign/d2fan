@@ -1,3 +1,4 @@
+import { paymentContext, scopedPurchases } from "./payments.ts";
 import { catalog, db, rpc } from "./platform.ts";
 import type { OutgoingEmail } from "./resend.ts";
 export interface EmailJob {
@@ -91,12 +92,7 @@ export function emailStore(): EmailStore {
     },
     permission: (id) => rpc("email_permission", { p_fan: id }),
     async purchases(job) {
-      let query = db()
-        .from("purchases")
-        .select("id,purpose,status,amount_minor,currency,vault_item_slug")
-        .eq("artist_id", catalog.artistId)
-        .eq("fan_id", job.fan_id)
-        .in("status", ["paid", "partially_refunded"]);
+      let query = scopedPurchases(paymentContext()).eq("fan_id", job.fan_id);
       if (job.kind === "purchase")
         query = query.eq("id", job.payload.purchaseId);
       const { data, error } = await query;

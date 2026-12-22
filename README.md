@@ -33,13 +33,36 @@ npm run test:payments
 - [Implementation report and acceptance status](docs/PHASE_1_IMPLEMENTATION_REPORT.md)
 - [Provider validation checklist](docs/qa/PROVIDER_ACCEPTANCE.md)
 - [Security/privacy and retention](docs/qa/SECURITY_AND_PRIVACY.md)
-- [Controlled payment testing](docs/development/PAYMENT_TESTING.md)
+- [Controlled payment testing](#payment-environment-isolation)
 - [Email safety fixes and controlled-test approval](docs/integrations/EMAIL_SAFETY_HANDOFF.md)
 - [Media, source masters and locale maintenance](docs/development/MEDIA_AND_LOCALE.md)
 
 The private bucket contains the free reward and Acción paid pack. All public paid catalog items remain coming soon; the local operator runner deliberately enables only controlled sandbox testing. Do not sell public preview art as an exclusive. Camera/portrait masters stay in ignored `source-media/`; optimized runtime media is tracked. Private reward/paid files are absent from `public/`.
 
 Use the supported Node runtime in `.nvmrc`. `test:db` needs working PostgreSQL binaries for its isolated concurrency suite; set `PHASE1_POSTGRES_BIN=/path/to/postgresql-17/bin` if the default installation is broken. Tests use local/mock boundaries and do not authorize new provider payments or email.
+
+## Payment environment isolation
+
+| Surface | Required pairing | Evidence before use |
+| --- | --- | --- |
+| Local and CI mocks | Loopback Vite and loopback Supabase on port 54321. No live credentials, advertising or sends | Payment Playwright mocks and network-disabled Edge tests |
+| Operator sandbox | Dedicated local database, private fixture and pinned test merchant. Local Stripe listener only | Confirm no destination points to production in Stripe sandbox Workbench. Verify listener and application use the same sandbox |
+| Vercel Preview | No payment API, including status, downloads and recovery, even when frontend flags are true | Verify a preview cannot POST to production and that the Edge handler denies its Origin |
+| Production | Canonical site, VITE_VERCEL_ENV=production, expected Supabase URL, project-bound DENO_DEPLOYMENT_ID, live merchant and matching Stripe key | Verify platform-supplied metadata, exact PUBLIC_SITE_URL origin with no trailing slash, ALLOWED_ORIGINS, restricted key account and webhook pairing with gates closed. Never set a synthetic deployment ID |
+
+The public target list is in supabase/shared/payment-targets.json. Merchant identifiers are pinned server-side. Browser checks and Origin limit accidental routing. They are not credentials. Keep live keys exclusively in production. See [Supabase runtime variables](https://supabase.com/docs/guides/functions/secrets), [Stripe key separation](https://docs.stripe.com/keys) and [signed webhook delivery](https://docs.stripe.com/webhooks).
+
+A completed purchase remains accessible without new-sale flags or a working Stripe API key. The issuing project, mode, merchant, signing key and matching Session must remain in scope. Null-provenance sandbox rows remain intact for manual reconciliation. Do not promote them to live purchases, rewrite history or automatically replay events. For a reported legacy purchase, verify ownership and compare the original Session, merchant, mode and ledger before authorizing any remediation.
+
+After approval, set the ignored local VITE_SUPABASE_URL and publishable key to the disposable stack. Use only local server credentials and fresh ACCESS_TOKEN_SECRET, RATE_LIMIT_SALT and PRIVATE_FILE_PATHS. Pair STRIPE_SECRET_KEY with the sandbox and STRIPE_WEBHOOK_SECRET with the local listener forwarding to `http://127.0.0.1:54324/functions/v1/stripe-webhook`. This supersedes earlier hosted webhook instructions. The operator runner (`npm run dev:payments`) refuses hosted projects and CI before contacting Stripe. Keep its one-hour operator link private. Do not deploy the adapter.
+
+### Increment 1 release gates
+
+- Automated locally with mocked provider responses: reject wrong mode, merchant, project, deployment or browser origin, unbound attempts, mismatched Session, forged signature and wrong-mode webhook. Verify idempotent retry, gated resume, recovery query constraints, refund lookup and private signing after closure. SQL regressions use disposable databases.
+- Before any provider test, accept this increment and provision a disposable local Supabase stack from the reviewed migrations with fresh local signing, rate-limit and database credentials. Keep this configuration separate from ordinary development. Use only an approved private fixture and disposable identity. No hosted sandbox project is currently allowlisted.
+- Manually verify the real PostgREST relationship and filters against matching, wrong-mode, refunded and unbound purchases. Check only the intended fan receives eligible links, and no test purchase enters live Studio totals or ad destinations. Do not invoke production workers.
+- Before any public activation, independently clear merchant verification, payout destination, support inbox, policies, tax markets, rights, approved pricing and assets. Require separate authorization for deployment, sends, live canary, refund and public admission. No controlled live admission exists in this increment.
+- On mismatch keep both server and frontend gates closed. Preserve webhook and recovery readers, signing keys, jobs and ledger. Reconcile outstanding Sessions and late refunds with Stripe. Roll back only to a reviewed compatible revision after approval. Never point production at the sandbox.
 
 ## Music catalog media and signup
 
