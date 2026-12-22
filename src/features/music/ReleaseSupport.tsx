@@ -1,0 +1,268 @@
+import { ArrowDownToLine, LockKeyhole } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  eligibleOffer,
+  type ReleaseOffer,
+} from "../../../supabase/shared/release-commerce";
+import {
+  amountFromInput,
+  normalizeEmail,
+  validAmount,
+} from "../../../supabase/shared/validation";
+import { Dialog } from "../../components/Dialog";
+import { artist } from "../../data/content";
+import type { MusicRelease } from "../../domain/types";
+import { text, useLocale } from "../../hooks/useLocale";
+
+// Synthetic readiness only. No catalog release has production admission.
+const reviewOffers: ReleaseOffer[] = ["cafe", "sayyouluvme"].map(
+  (releaseId) => ({
+    purpose: "music_download",
+    releaseId,
+    itemId: `music-${releaseId}`,
+    available: true,
+    rightsApproved: true,
+    audioReady: true,
+    format: "MP3",
+    currency: "usd",
+    presets: [500, 1000, 2000],
+    defaultMinor: 500,
+    custom: { minMinor: 500, maxMinor: 10000 },
+  }),
+);
+
+const outcomes = {
+  "commerce-review": "success",
+  "commerce-failed": "failed",
+  "commerce-canceled": "canceled",
+  "commerce-expired": "expired",
+} as const;
+
+export function ReleaseSupport({ release }: { release: MusicRelease }) {
+  const mode = import.meta.env.MODE;
+  if (!import.meta.env.DEV || !Object.hasOwn(outcomes, mode)) return null;
+  const offer = reviewOffers.find((item) => item.releaseId === release.id);
+  if (!offer || !eligibleOffer(release.id, offer)) return null;
+  return (
+    <MusicOffer
+      release={release}
+      offer={offer}
+      outcome={outcomes[mode as keyof typeof outcomes]}
+    />
+  );
+}
+
+type Outcome = (typeof outcomes)[keyof typeof outcomes];
+
+function MusicOffer({
+  release,
+  offer,
+  outcome,
+}: {
+  release: MusicRelease;
+  offer: ReleaseOffer;
+  outcome: Outcome;
+}) {
+  const { locale, t } = useLocale();
+  const copy = t.musicPurchase;
+  const [preset, setPreset] = useState<number | null>(offer.defaultMinor);
+  const [custom, setCustom] = useState("");
+  const [stage, setStage] = useState<
+    "closed" | "review" | "loading" | "pending" | Outcome
+  >("closed");
+  const backButton = useRef<HTMLButtonElement>(null);
+  const [emailError, setEmailError] = useState(false);
+  const minor =
+    preset ??
+    amountFromInput(locale === "es" ? custom.replace(",", ".") : custom);
+  const range = offer.custom;
+  const valid =
+    preset !== null
+      ? offer.presets.includes(preset)
+      : range && validAmount(minor, range.minMinor, range.maxMinor);
+  const money = (value: number) =>
+    "US$" +
+    (value / 100).toLocaleString(locale === "es" ? "es-ES" : "en-US", {
+      minimumFractionDigits: value % 100 ? 2 : 0,
+      maximumFractionDigits: 2,
+    });
+  const close = () => {
+    setStage("closed");
+    setEmailError(false);
+  };
+
+  useEffect(() => {
+    if (stage !== "loading" && stage !== "pending") return;
+    if (stage === "loading") backButton.current?.focus();
+    const id = window.setTimeout(
+      () => setStage(stage === "loading" ? "pending" : outcome),
+      stage === "loading" ? 600 : 1500,
+    );
+    return () => window.clearTimeout(id);
+  }, [stage, outcome]);
+
+  return (
+    <section className="release-support" aria-labelledby="music-offer-title">
+      <h2 id="music-offer-title">
+        {copy.first} <em>{copy.second}</em>
+      </h2>
+      <p>{copy.message}</p>
+      <fieldset className="music-prices">
+        <legend className="sr-only">{t.amount} (USD)</legend>
+        {offer.presets.map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={`amount-button ${preset === value ? "selected" : ""}`}
+            aria-pressed={preset === value}
+            onClick={() => {
+              setPreset(value);
+              setCustom("");
+            }}
+          >
+            {money(value)}
+          </button>
+        ))}
+        {range && (
+          <input
+            className={`amount-button ${preset === null ? "selected" : ""}`}
+            aria-label={t.forms.custom}
+            aria-invalid={!valid}
+            aria-describedby="price-hint"
+            placeholder={copy.custom}
+            inputMode="decimal"
+            value={custom}
+            onChange={(event) => {
+              setPreset(null);
+              setCustom(event.target.value);
+            }}
+          />
+        )}
+      </fieldset>
+      {range && (
+        <p
+          id="price-hint"
+          aria-live="polite"
+          className={valid ? "price-hint" : "price-hint form-status--error"}
+        >
+          {valid
+            ? copy.preview
+            : text(copy.range, {
+                min: money(range.minMinor),
+                max: money(range.maxMinor),
+              })}
+        </p>
+      )}
+      <button
+        className="button button--lime support-continue"
+        type="button"
+        disabled={!valid}
+        onClick={() => setStage("review")}
+        aria-haspopup="dialog"
+      >
+        <ArrowDownToLine size={18} aria-hidden="true" />
+        {copy.action}
+        {preset === null && valid && minor !== null && ` · ${money(minor)}`}
+      </button>
+      {stage !== "closed" && minor !== null && (
+        <Dialog title={copy.review} onClose={close} className="music-order">
+          <p className="music-demo">{copy.preview}</p>
+          <h2>{stage === "success" ? copy.success : copy.review}</h2>
+          <div className="music-track">
+            <img src={release.coverArt} width="72" height="72" alt="" />
+            <div>
+              <strong>{release.title}</strong>
+              <span>{release.artistCredit ?? artist.displayName}</span>
+              <span>{offer.format} · 320 kbps</span>
+            </div>
+            <b>{money(minor)}</b>
+          </div>
+          {stage === "review" && (
+            <form
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                const input = event.currentTarget.querySelector("input")!;
+                try {
+                  normalizeEmail(input.value);
+                } catch {
+                  setEmailError(true);
+                  input.focus();
+                  return;
+                }
+                setStage("loading");
+              }}
+            >
+              <label className="form-label">
+                {t.transaction.email}
+                <input
+                  type="email"
+                  autoComplete="off"
+                  placeholder={t.forms.placeholder}
+                  required
+                  aria-invalid={emailError}
+                  aria-describedby="music-delivery"
+                  onChange={() => setEmailError(false)}
+                />
+              </label>
+              <p
+                className="fine-print"
+                id="music-delivery"
+                role={emailError ? "alert" : undefined}
+              >
+                {emailError ? t.invalid : copy.delivery}
+              </p>
+              <button
+                type="submit"
+                className="button button--lime support-continue"
+              >
+                <LockKeyhole size={16} aria-hidden="true" />
+                {copy.checkout}
+              </button>
+              <details className="fine-print support-refund-policy">
+                <summary>{t.supportUI.refundPolicyTitle}</summary>
+                {t.refund}
+              </details>
+            </form>
+          )}
+          <div role="status" aria-live="polite">
+            {stage !== "review" && (
+              <p>
+                {stage === "failed" || stage === "expired"
+                  ? t.transaction[stage]
+                  : stage === "success"
+                    ? copy.ready
+                    : copy[stage]}
+              </p>
+            )}
+          </div>
+          {stage === "success" && (
+            <>
+              <button
+                type="button"
+                className="button button--lime support-continue"
+                disabled
+              >
+                {text(t.transaction.download, { title: offer.format })}
+              </button>
+              <details className="fine-print support-refund-policy">
+                <summary>{copy.help}</summary>
+                {copy.recovery}
+              </details>
+            </>
+          )}
+          {stage !== "review" && (
+            <button
+              ref={backButton}
+              type="button"
+              className="text-action"
+              onClick={close}
+            >
+              {copy.back}
+            </button>
+          )}
+        </Dialog>
+      )}
+    </section>
+  );
+}

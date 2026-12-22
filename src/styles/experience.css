@@ -1261,6 +1261,7 @@ html[data-experience="home"] {
 .release-preview progress::-moz-progress-bar {
   background: currentColor;
 }
+.release-support,
 .release-capture {
   margin-top: 32px;
   padding-top: 24px;
@@ -1269,18 +1270,139 @@ html[data-experience="home"] {
 .release-capture-intro {
   margin-bottom: 16px;
 }
+.release-support h2,
 .release-capture h2 {
   margin: 0 0 8px;
   font: 800 28px/1 var(--font-display);
 }
+.release-support h2 em,
 .release-capture h2 em {
   font: italic 34px/1 var(--font-editorial);
 }
+.release-support > p,
 .release-capture-intro > p {
   margin: 0;
   color: var(--bone-1);
   font-size: 12px;
   line-height: 1.5;
+}
+.release-support > p {
+  text-wrap: pretty;
+  font-size: 14px;
+  color: var(--bone-soft);
+}
+.music-prices {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.music-prices .amount-button {
+  min-width: 0;
+  padding: 0;
+  border-radius: var(--radius-control);
+  height: 46px;
+  font: 600 16px var(--font-body);
+  text-align: center;
+  background: var(--glass-surface);
+}
+.music-prices .selected {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.music-prices input::placeholder {
+  color: var(--bone-soft);
+}
+.release-support .price-hint {
+  margin-bottom: 12px;
+  font-size: 12px;
+}
+.release-support .support-continue:disabled,
+.music-order button:disabled {
+  cursor: not-allowed;
+}
+.release-support .form-status--error,
+.music-order [role="alert"] {
+  color: var(--red-text);
+}
+.music-order {
+  width: min(460px, 100%);
+  max-height: calc(100dvh - 48px);
+  padding: clamp(20px, 5vw, 36px);
+  border-radius: var(--radius-surface);
+}
+.music-demo {
+  margin: 0 54px 22px 0;
+  color: var(--bone-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.music-order h2 {
+  margin: 0;
+  font: 800 40px/1 var(--font-display);
+}
+.music-track {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-block: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line-control);
+  overflow-wrap: anywhere;
+}
+.music-track img {
+  border-radius: 4px;
+  width: min(21%, 72px);
+  height: auto;
+}
+.music-track span {
+  display: block;
+  color: var(--bone-1);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.music-track b {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 20px;
+}
+@media (max-width: 389px) {
+  .music-track {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    gap: 4px 12px;
+    margin-block: 16px;
+    padding-bottom: 14px;
+  }
+  .music-track img {
+    width: 100%;
+    grid-row: span 2;
+  }
+  .music-track b {
+    margin: 0;
+    font-size: 16px;
+  }
+  .music-order h2 {
+    font-size: 32px;
+  }
+}
+.music-order .form-label {
+  margin-bottom: 0;
+}
+.music-order .form-label + p {
+  margin-top: 8px;
+}
+.music-order input::placeholder {
+  color: var(--bone-1);
+}
+.music-order details {
+  margin-bottom: 0;
+}
+.music-order summary,
+.music-order .text-action {
+  min-height: 44px;
+  padding-block: 12px;
 }
 .capture-surface--compact .capture-label {
   position: absolute;

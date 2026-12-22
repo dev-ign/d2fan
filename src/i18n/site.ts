@@ -192,6 +192,29 @@ export const english = {
     whatsapp: "WhatsApp · coming soon",
     custom: "Custom amount (USD)",
   },
+  musicPurchase: {
+    first: "Support my",
+    second: "journey.",
+    message:
+      "Your support keeps my music independent. Choose an amount and get this song as a high-quality MP3.",
+    custom: "Other",
+    range: "Use {min}–{max} and up to two decimals.",
+    action: "Support & download",
+    review: "Review your purchase",
+    ready: "Your MP3 would be ready to download here.",
+    help: "Need help with your download?",
+    preview: "Demo only · No charge, email or download",
+    delivery:
+      "Your receipt and download link go to this address. No mailing list signup.",
+    checkout: "Simulate secure payment",
+    loading: "Preparing checkout…",
+    pending: "We’re verifying your payment. Please don’t pay again.",
+    success: "Thank you for supporting my journey.",
+    canceled: "Checkout canceled. You can return to the song.",
+    recovery:
+      "Lost your link? Use your purchase email to recover access or contact the artist for help.",
+    back: "Back to the song",
+  },
   supportUI: {
     dialog: "Support the journey",
     tipDialog: "Support the Music",
@@ -521,6 +544,29 @@ export const spanish: SiteMessages = {
     email: "Correo",
     whatsapp: "WhatsApp · próximamente",
     custom: "Otra cantidad (USD)",
+  },
+  musicPurchase: {
+    first: "Apoya mi",
+    second: "camino.",
+    message:
+      "Con tu apoyo puedo seguir creando música de forma independiente. Elige un monto y recibe esta canción en MP3 de alta calidad.",
+    custom: "Otro",
+    range: "Usa entre {min} y {max} y hasta dos decimales.",
+    action: "Apoya y descarga",
+    review: "Revisa tu compra",
+    ready: "Aquí podrías descargar tu MP3.",
+    help: "¿Necesitas ayuda con tu descarga?",
+    preview: "Simulación · Sin cobros, correos ni descargas",
+    delivery:
+      "Recibirás el comprobante y el enlace de descarga en este correo. No te suscribiremos a ninguna lista.",
+    checkout: "Simular pago seguro",
+    loading: "Preparando el pago…",
+    pending: "Estamos verificando tu pago. No vuelvas a pagar.",
+    success: "Gracias por apoyar mi camino.",
+    canceled: "Pago cancelado. Puedes volver a la canción.",
+    recovery:
+      "¿Perdiste el enlace? Usa el correo de tu compra para recuperar el acceso o contacta al artista.",
+    back: "Volver a la canción",
   },
   supportUI: {
     dialog: "Apoya el camino",

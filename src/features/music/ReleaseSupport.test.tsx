@@ -1,0 +1,110 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  eligibleOffer,
+  type ReleaseOffer,
+} from "../../../supabase/shared/release-commerce";
+import { LocaleContext, type Locale } from "../../app/localeContext";
+import { releases } from "../../data/content";
+import { ReleaseSupport } from "./ReleaseSupport";
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+const offer: ReleaseOffer = {
+  purpose: "music_download",
+  releaseId: "cafe",
+  itemId: "music-cafe",
+  available: true,
+  rightsApproved: true,
+  audioReady: true,
+  format: "MP3",
+  currency: "usd",
+  presets: [500],
+  defaultMinor: 500,
+};
+it("accepts a fixed offer but fails closed on absent readiness, mismatched items and bad prices", () => {
+  expect(eligibleOffer("cafe", offer)).toBe(true);
+  expect(eligibleOffer("cafe")).toBe(false);
+  expect(eligibleOffer("shorty", offer)).toBe(false);
+  for (const change of [
+    { audioReady: false },
+    { rightsApproved: false },
+    { available: false },
+    { itemId: "music-shorty" },
+    { defaultMinor: 1000 },
+    { presets: [500, 500.5] },
+    { custom: { minMinor: 501, maxMinor: 1000 } },
+    { custom: { minMinor: 500, maxMinor: 499 } },
+  ])
+    expect(eligibleOffer("cafe", { ...offer, ...change })).toBe(false);
+});
+
+function show(id: string, locale: Locale = "en") {
+  const release = releases.find((r) => r.id === id)!;
+  return render(
+    <LocaleContext.Provider value={{ locale, setLocale: vi.fn() }}>
+      <ReleaseSupport release={release} />
+    </LocaleContext.Provider>,
+  );
+}
+
+it("keeps the normal release closed and only reviews configured songs", () => {
+  expect(show("cafe").container.childElementCount).toBe(0);
+  vi.stubEnv("MODE", "commerce-review");
+  expect(show("shorty").container.childElementCount).toBe(0);
+  show("cafe");
+  fireEvent.click(screen.getByRole("button", { name: "US$10" }));
+  fireEvent.click(screen.getByRole("button", { name: "Support & download" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText("Café")).toBeTruthy();
+  expect(dialog.getByText("US$10")).toBeTruthy();
+});
+
+it("validates custom USD and delivery email in Spanish without submitting anything", () => {
+  vi.stubEnv("MODE", "commerce-review");
+  vi.useFakeTimers();
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  show("sayyouluvme", "es");
+  const custom = screen.getByRole("textbox");
+  const action = screen.getByRole<HTMLButtonElement>("button", {
+    name: /Apoya y descarga/,
+  });
+  for (const value of ["4,99", "100,01", "5e1", "6.001", ""]) {
+    fireEvent.change(custom, { target: { value } });
+    expect(action.disabled).toBe(true);
+  }
+  fireEvent.change(custom, { target: { value: "12,50" } });
+  fireEvent.click(action);
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText("SayYouLuvMe")).toBeTruthy();
+  expect(dialog.getByText("US$12,50")).toBeTruthy();
+  const submit = dialog.getByRole("button", { name: "Simular pago seguro" });
+  fireEvent.click(submit);
+  expect(dialog.getByRole("alert")).toBeTruthy();
+  fireEvent.change(dialog.getByRole("textbox"), {
+    target: { value: "listener@example.test" },
+  });
+  fireEvent.click(submit);
+  expect(dialog.queryByText("Simular pago seguro")).toBeNull();
+  act(() => vi.advanceTimersByTime(600));
+  expect(dialog.getByRole("status").textContent).toContain(
+    "No vuelvas a pagar",
+  );
+  act(() => vi.advanceTimersByTime(1500));
+  expect(dialog.getByText("Gracias por apoyar mi camino.")).toBeTruthy();
+  expect(dialog.queryByRole("link")).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+});

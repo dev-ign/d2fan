@@ -64,6 +64,20 @@ After approval, set the ignored local VITE_SUPABASE_URL and publishable key to t
 - Before any public activation, independently clear merchant verification, payout destination, support inbox, policies, tax markets, rights, approved pricing and assets. Require separate authorization for deployment, sends, live canary, refund and public admission. No controlled live admission exists in this increment.
 - On mismatch keep both server and frontend gates closed. Preserve webhook and recovery readers, signing keys, jobs and ledger. Reconcile outstanding Sessions and late refunds with Stripe. Roll back only to a reviewed compatible revision after approval. Never point production at the sandbox.
 
+### Release commerce review
+
+The music offer is a development-only simulation. Run the following with dummy data, then visit `/music/cafe` or `/music/sayyouluvme`. Use `/music/shorty` for the unconfigured case. For other outcomes replace `commerce-review` with `commerce-canceled`, `commerce-failed` or `commerce-expired`.
+
+```sh
+VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_PUBLISHABLE_KEY=local-mock VITE_SUPPORT_ENABLED=false VITE_COMMERCE_ENABLED=false npm run dev -- --host 127.0.0.1 --mode commerce-review
+```
+
+The release page requires a development build and the existing payment environment check. The mock validates the email locally and never submits it. There is no real Checkout, download or recovery request. Production and preview builds exclude the review flow even if an offer exists.
+
+For local review only, configure `reviewOffers` in `src/features/music/ReleaseSupport.tsx` using an existing release ID. The shared `ReleaseOffer` contract in `supabase/shared/release-commerce.ts` derives the expected item ID as `music-<releaseId>` for the distinct `music_download` purpose. Use positive USD cents, one preset for a fixed price or several for a choice, a default from those presets and optional inclusive custom bounds. US$5/10/20, the US$5–100 range and 320 kbps MP3 are proposals. Missing rights, readiness, availability or invalid pricing hide the offer.
+
+Before selling, the server must authorize the item, rights, price, currency, environment and private asset independently, persist the purchase context and verify Stripe fulfillment before granting access. Keep the item-to-file mapping private. Music admission, delivery and recovery must remain separate from tips and Vault. Neither production gate is changed here.
+
 ## Music catalog media and signup
 
 The catalog in `src/data/content.ts` maps each release to its own preview. The player loads that file after the listener presses play. The six excerpts below were cut from local artist-supplied media, using entries after the opening and short fades. FFmpeg encoded them as stereo AAC-LC at 44.1 kHz in fast-start `.m4a` containers. Gain trims leave headroom after encoding.
