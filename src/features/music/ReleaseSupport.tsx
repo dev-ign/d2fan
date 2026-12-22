@@ -1,6 +1,9 @@
+import { runtime } from "../../config/runtime";
+import { checkoutService } from "../../services/fan";
 import { Heart, ArrowDownToLine, LockKeyhole } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
+  testOffers,
   eligibleOffer,
   type ReleaseOffer,
 } from "../../../supabase/shared/release-commerce";
@@ -13,23 +16,6 @@ import { Dialog } from "../../components/Dialog";
 import { artist } from "../../data/content";
 import type { MusicRelease } from "../../domain/types";
 import { text, useLocale } from "../../hooks/useLocale";
-
-// Synthetic readiness only. No catalog release has production admission.
-const reviewOffers: ReleaseOffer[] = ["cafe", "sayyouluvme"].map(
-  (releaseId) => ({
-    purpose: "music_download",
-    releaseId,
-    itemId: `music-${releaseId}`,
-    available: true,
-    rightsApproved: true,
-    audioReady: true,
-    format: "MP3",
-    currency: "usd",
-    presets: [500, 1000, 2000],
-    defaultMinor: 500,
-    custom: { minMinor: 500, maxMinor: 10000 },
-  }),
-);
 
 const outcomes = {
   development: "success",
@@ -47,14 +33,18 @@ export function ReleaseSupport({
   compact?: boolean;
 }) {
   const mode = import.meta.env.MODE;
+  const checkout =
+    mode === "commerce-checkout" &&
+    runtime.commerceEnabled &&
+    !runtime.paymentTestApi;
   if (
     !import.meta.env.DEV ||
     import.meta.env.VITE_VERCEL_ENV ||
     !["localhost", "127.0.0.1"].includes(location.hostname) ||
-    !Object.hasOwn(outcomes, mode)
+    (!checkout && !Object.hasOwn(outcomes, mode))
   )
     return null;
-  const offer = reviewOffers.find((item) => item.releaseId === release.id);
+  const offer = testOffers.find((item) => item.releaseId === release.id);
   if (!offer || !eligibleOffer(release.id, offer)) return null;
   return (
     <MusicOffer
@@ -62,7 +52,7 @@ export function ReleaseSupport({
       compact={compact}
       release={release}
       offer={offer}
-      outcome={outcomes[mode as keyof typeof outcomes]}
+      outcome={checkout ? null : outcomes[mode as keyof typeof outcomes]}
     />
   );
 }
@@ -78,7 +68,7 @@ function MusicOffer({
   release: MusicRelease;
   offer: ReleaseOffer;
   compact: boolean;
-  outcome: Outcome;
+  outcome: Outcome | null;
 }) {
   const { locale, t } = useLocale();
   const copy = t.musicPurchase;
@@ -87,6 +77,13 @@ function MusicOffer({
   const [stage, setStage] = useState<
     "closed" | "review" | "loading" | "pending" | Outcome
   >("closed");
+  const retry = useRef<{
+    key: string;
+    requestId: string;
+    retryToken: string;
+  } | null>(null);
+  const [checkoutError, setCheckoutError] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const backButton = useRef<HTMLButtonElement>(null);
   const [emailError, setEmailError] = useState(false);
   const minor =
@@ -104,12 +101,14 @@ function MusicOffer({
       maximumFractionDigits: 2,
     });
   const close = () => {
+    if (submitting) return;
+    setCheckoutError(false);
     setStage("closed");
     setEmailError(false);
   };
 
   useEffect(() => {
-    if (stage !== "loading" && stage !== "pending") return;
+    if (!outcome || (stage !== "loading" && stage !== "pending")) return;
     if (stage === "loading") backButton.current?.focus();
     const id = window.setTimeout(
       () => setStage(stage === "loading" ? "pending" : outcome),
@@ -153,7 +152,7 @@ function MusicOffer({
           />
         )}
       </fieldset>
-      {range && (!compact || !valid) && (
+      {range && ((!compact && outcome) || !valid) && (
         <p
           id="price-hint"
           aria-live="polite"
@@ -207,7 +206,7 @@ function MusicOffer({
       )}
       {stage !== "closed" && (
         <Dialog title={copy.review} onClose={close} className="music-order">
-          <p className="music-demo">{copy.preview}</p>
+          <p className="music-demo">{outcome ? copy.preview : copy.sandbox}</p>
           <h2>{stage === "success" ? copy.success : copy.review}</h2>
           <div className="music-track">
             <img src={release.coverArt} width="72" height="72" alt="" />
@@ -221,50 +220,92 @@ function MusicOffer({
           {stage === "review" && (
             <form
               noValidate
-              onSubmit={(event) => {
+              onSubmit={async (event) => {
                 event.preventDefault();
-                if (!valid) return;
-                const input = event.currentTarget.querySelector(
-                  'input[type="email"]',
-                )!;
+                if (!valid || minor === null || submitting) return;
+                const input =
+                  event.currentTarget.querySelector<HTMLInputElement>(
+                    'input[type="email"]',
+                  )!;
+                let email: string;
                 try {
-                  normalizeEmail(input.value);
+                  email = normalizeEmail(input.value);
                 } catch {
                   setEmailError(true);
                   input.focus();
                   return;
                 }
-                setStage("loading");
+                if (outcome) {
+                  setStage("loading");
+                  return;
+                }
+                const key = JSON.stringify([email, minor, locale]);
+                if (retry.current?.key !== key)
+                  retry.current = {
+                    key,
+                    requestId: crypto.randomUUID(),
+                    retryToken: crypto.randomUUID(),
+                  };
+                const { requestId, retryToken } = retry.current;
+                setSubmitting(true);
+                setCheckoutError(false);
+                const response = await checkoutService.create({
+                  requestId,
+                  retryToken,
+                  email,
+                  locale,
+                  amountMinor: minor,
+                  purpose: offer.purpose,
+                  itemSlug: offer.itemId,
+                  releaseId: release.id,
+                  currency: offer.currency,
+                });
+                if (
+                  response.success &&
+                  response.data.url.startsWith("https://checkout.stripe.com/")
+                ) {
+                  window.location.assign(response.data.url);
+                  return;
+                }
+                setSubmitting(false);
+                setCheckoutError(true);
               }}
             >
-              {compact && prices}
-              <label className="form-label">
-                {t.transaction.email}
-                <input
-                  type="email"
-                  autoComplete="off"
-                  placeholder={t.forms.placeholder}
-                  required
-                  aria-invalid={emailError}
-                  aria-describedby="music-delivery"
-                  onChange={() => setEmailError(false)}
-                />
-              </label>
-              <p
-                className="fine-print"
-                id="music-delivery"
-                role={emailError ? "alert" : undefined}
-              >
-                {emailError ? t.invalid : copy.delivery}
-              </p>
-              <button
-                type="submit"
-                disabled={!valid}
-                className="button button--lime support-continue"
-              >
-                <LockKeyhole size={16} aria-hidden="true" />
-                {copy.checkout}
-              </button>
+              {checkoutError && <p role="alert">{copy.retry}</p>}
+              <fieldset className="music-fields" disabled={submitting}>
+                {compact && prices}
+                <label className="form-label">
+                  {t.transaction.email}
+                  <input
+                    type="email"
+                    autoComplete="off"
+                    placeholder={t.forms.placeholder}
+                    required
+                    aria-invalid={emailError}
+                    aria-describedby="music-delivery"
+                    onChange={() => setEmailError(false)}
+                  />
+                </label>
+                <p
+                  className="fine-print"
+                  id="music-delivery"
+                  role={emailError ? "alert" : undefined}
+                >
+                  {emailError ? t.invalid : copy.delivery}
+                </p>
+                <button
+                  type="submit"
+                  disabled={!valid}
+                  className="button button--lime support-continue"
+                >
+                  <LockKeyhole size={16} aria-hidden="true" />
+                  {outcome
+                    ? copy.checkout
+                    : submitting
+                      ? copy.loading
+                      : copy.pay}
+                </button>
+              </fieldset>
               <details className="fine-print support-refund-policy">
                 <summary>{t.supportUI.refundPolicyTitle}</summary>
                 {t.refund}

@@ -1166,6 +1166,64 @@ assert.equal(
 console.log(
   "PASS: Studio account grants, capped AI reservation, and cleared association on changed permalink.",
 );
+// Each completed music purchase independently authorizes its own item.
+for (const [index, item] of [
+  "music-cafe",
+  "music-cafe",
+  "music-sayyouluvme",
+].entries()) {
+  const id = crypto.randomUUID(),
+    session = "cs_test_music" + index,
+    intent = "pi_music" + index;
+  await db.query(
+    `insert into checkout_attempts(id,artist_id,fan_id,purpose,item_slug,amount_minor,currency,stripe_session_id,payment_mode,stripe_account_id,transaction_locale,music_retry_hash)
+    values($1,$2,$3,'music_download',$4,625,'usd',$5,'test','acct_mock','es',repeat('b',64))`,
+    [id, artist, fan, item, session],
+  );
+  const fulfill = async (event) =>
+    (
+      await db.query(
+        "select fulfill_checkout($1,'checkout.session.completed',$2,$3,$4,625,'usd') as id",
+        [event, id, session, intent],
+      )
+    ).rows[0].id;
+  const event = "evt_music" + index;
+  const purchase = await fulfill(event);
+  assert.equal(await fulfill(event), purchase);
+  assert.equal(
+    (
+      await db.query(
+        "select count(*)::int as n from delivery_jobs where dedupe_key=$1 and kind='purchase' and fan_id=$2",
+        ["purchase:" + purchase, fan],
+      )
+    ).rows[0].n,
+    1,
+  );
+  if (index < 2) {
+    await db.query("select refund_purchase($1,$2,$3)", [
+      "evt_refund_music" + index,
+      intent,
+      index === 0,
+    ]);
+    await fulfill(event + "_late");
+  }
+}
+assert.deepEqual(
+  (
+    await db.query(
+      `select vault_item_slug,status from purchases where purpose='music_download' and fan_id=$1 order by stripe_payment_intent_id`,
+      [fan],
+    )
+  ).rows,
+  [
+    { vault_item_slug: "music-cafe", status: "refunded" },
+    { vault_item_slug: "music-cafe", status: "partially_refunded" },
+    { vault_item_slug: "music-sayyouluvme", status: "paid" },
+  ],
+);
+console.log(
+  "PASS: music fulfillment, delivery deduplication and independent refunds.",
+);
 await db.close();
 const emailDb = new PGlite();
 await emailDb.exec(

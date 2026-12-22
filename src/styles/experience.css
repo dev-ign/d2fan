@@ -1305,6 +1305,12 @@ html[data-experience="home"] {
   font-size: 14px;
   color: var(--bone-soft);
 }
+.music-fields {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
 .music-prices {
   display: flex;
   gap: 8px;

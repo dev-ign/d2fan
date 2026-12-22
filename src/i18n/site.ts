@@ -208,6 +208,11 @@ export const english = {
     preview: "Demo only · No charge, email or download",
     delivery:
       "Your receipt and download link go to this address. No mailing list signup.",
+    sandbox: "Stripe test mode",
+    pay: "Continue to Stripe",
+    retry: "Couldn’t open Checkout. Try again with the same details.",
+    unavailable:
+      "Your payment is confirmed. The file is temporarily unavailable. Check again later or request a new link. Please don’t pay again.",
     checkout: "Simulate secure payment",
     loading: "Preparing checkout…",
     pending: "We’re verifying your payment. Please don’t pay again.",
@@ -563,6 +568,12 @@ export const spanish: SiteMessages = {
     preview: "Simulación · Sin cobros, correos ni descargas",
     delivery:
       "Recibirás el comprobante y el enlace de descarga en este correo. No te suscribiremos a ninguna lista.",
+    sandbox: "Modo de prueba de Stripe",
+    pay: "Continuar a Stripe",
+    retry:
+      "No se pudo abrir el pago. Vuelve a intentarlo con los mismos datos.",
+    unavailable:
+      "Tu pago está confirmado. El archivo no está disponible por ahora. Vuelve a consultar más tarde o solicita otro enlace. No vuelvas a pagar.",
     checkout: "Simular pago seguro",
     loading: "Preparando el pago…",
     pending: "Estamos verificando tu pago. No vuelvas a pagar.",

@@ -69,6 +69,17 @@ export type CheckoutRequest = { requestId: string } & (
       operatorTestToken?: never;
     }
   | {
+      purpose: "music_download";
+      releaseId: string;
+      itemSlug: string;
+      currency: "usd";
+      email: string;
+      locale: "es" | "en";
+      amountMinor: number;
+      retryToken: string;
+      operatorTestToken?: never;
+    }
+  | {
       purpose: "vault_unlock";
       captureToken: string;
       itemSlug: string;

@@ -1,3 +1,4 @@
+import { musicItem } from "../../shared/release-commerce.ts";
 import { signedFile, token } from "./platform.ts";
 import { template } from "./templates.ts";
 import {
@@ -77,8 +78,8 @@ async function render(
       body: job.payload.emailBody as OutgoingEmail,
       expires: job.email_links_expire_at || "",
     };
-  const es = language === "es",
-    links: string[] = [];
+  let es = language === "es";
+  const links: string[] = [];
   const wallpaperPack =
     job.kind === "capture" && job.payload.rewardId === wallpaperPackId;
   // Fresh links use this database lease's issuance time, never queue creation time.
@@ -133,6 +134,19 @@ async function render(
     const purchases = await deps.store.purchases(job);
     if (!purchases.length) return null;
     for (const purchase of purchases) {
+      if (purchase.purpose === "music_download") {
+        const song = musicItem(purchase.vault_item_slug);
+        if (!song) throw new Error("unavailable_item");
+        if (job.kind === "purchase" && purchase.transactionLocale) {
+          language = purchase.transactionLocale;
+          es = language === "es";
+        }
+        links.push(
+          `${(purchase.amount_minor / 100).toFixed(2)} USD · ${song.title} — ${es ? "Archivo de audio de alta calidad" : "High-quality audio file"}`,
+          await link("access", "music:" + purchase.id),
+        );
+        continue;
+      }
       links.push(
         `${(purchase.amount_minor / 100).toFixed(2)} ${purchase.currency.toUpperCase()} · ${purchase.vault_item_slug || (es ? "Apoyo al artista" : "Artist support")}`,
       );

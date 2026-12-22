@@ -1,3 +1,4 @@
+import { eligibleOffer, musicItem } from "../../shared/release-commerce.ts";
 import {
   normalizeEmail,
   boundedAttribution,
@@ -13,6 +14,8 @@ import {
   verify,
   rpc,
   signedFile,
+  musicPath,
+  signPrivateObject,
   FileSigningError,
   digest,
   enqueue,
@@ -32,7 +35,7 @@ import {
 } from "../../shared/landing-pages.ts";
 import { signWallpaperPack } from "./rewards.ts";
 import { authorizePaymentTest, testItemSlug } from "./payment-test.ts";
-import { captureEmailConfigured } from "./email-policy.ts";
+import { captureEmailConfigured, plainEmail } from "./email-policy.ts";
 import {
   attemptModeMatches,
   checkoutSessionIdMatches,
@@ -204,15 +207,42 @@ export async function captureFan(req: Request, b: Record<string, unknown>) {
     ...(pack && { rewardId: wallpaperPackId, wallpaperLinks }),
   };
 }
+async function musicBuyer(email: string, locale: string, release: string) {
+  await contactLimit(email, "music");
+  const fans = db().from("fans");
+  // Do not change existing preferences or invoke capture/marketing.
+  const { error } = await fans.upsert(
+    {
+      artist_id: catalog.artistId,
+      email_normalized: email,
+      preferred_language: locale,
+      first_touch_source: "music_download",
+      first_touch_release_slug: release,
+    },
+    { onConflict: "artist_id,email_normalized", ignoreDuplicates: true },
+  );
+  if (error) throw new Error("database_unavailable");
+  const { data, error: lookup } = await db()
+    .from("fans")
+    .select("id")
+    .eq("artist_id", catalog.artistId)
+    .eq("email_normalized", email)
+    .single();
+  if (lookup || !data) throw new Error("database_unavailable");
+  return data.id as string;
+}
+
 export async function createCheckout(req: Request, b: Record<string, unknown>) {
+  const music = b.purpose === "music_download";
+  const song = music ? musicItem(b.itemSlug) : undefined;
   const guest = b.purpose === "tip";
   const operator = b.operatorTestToken !== undefined;
-  if (!uuid(b.requestId) || (!guest && b.purpose !== "vault_unlock"))
+  if (!uuid(b.requestId) || (!guest && !music && b.purpose !== "vault_unlock"))
     throw new Error("invalid_request");
   if (
     guest
       ? Deno.env.get("SUPPORT_ENABLED") !== "true"
-      : !operator && Deno.env.get("COMMERCE_ENABLED") !== "true"
+      : (music || !operator) && Deno.env.get("COMMERCE_ENABLED") !== "true"
   )
     throw new Error("commerce_disabled");
   const config = paymentConfiguration(req);
@@ -220,7 +250,54 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
 
   let guestHash: string | null = null;
   let fanId: string | null = null;
-  if (guest) {
+  let retryHash: string | undefined;
+  let buyer: string | undefined;
+  if (music) {
+    if (
+      !song ||
+      typeof b.releaseId !== "string" ||
+      !Object.hasOwn(catalog.releaseCampaigns, b.releaseId) ||
+      !eligibleOffer(b.releaseId, song) ||
+      b.currency !== song.currency
+    )
+      throw new Error("unavailable_item");
+    if (
+      !uuid(b.retryToken) ||
+      b.retryToken === b.requestId ||
+      (b.locale !== "en" && b.locale !== "es") ||
+      Object.keys(b).some(
+        (key) =>
+          ![
+            "requestId",
+            "retryToken",
+            "purpose",
+            "releaseId",
+            "itemSlug",
+            "currency",
+            "amountMinor",
+            "email",
+            "locale",
+          ].includes(key),
+      )
+    )
+      throw new Error("invalid_request");
+    if (
+      !validAmount(b.amountMinor) ||
+      !(
+        song.presets.includes(b.amountMinor) ||
+        (song.custom &&
+          validAmount(
+            b.amountMinor,
+            song.custom.minMinor,
+            song.custom.maxMinor,
+          ))
+      )
+    )
+      throw new Error("invalid_amount");
+    retryHash = await digest(b.retryToken);
+    buyer = plainEmail(b.email);
+    await musicPath(song.itemId);
+  } else if (guest) {
     if (
       !uuid(b.guestToken) ||
       b.guestToken === b.requestId ||
@@ -238,18 +315,20 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
     if (operator) await authorizePaymentTest(req, b.operatorTestToken);
   }
 
-  const item = guest
-    ? undefined
-    : catalog.vault.find((v) => v.slug === b.itemSlug);
+  const item =
+    guest || music
+      ? undefined
+      : catalog.vault.find((v) => v.slug === b.itemSlug);
   if (
     !guest &&
+    !music &&
     (!item ||
       (operator
         ? item.slug !== testItemSlug
         : item.availability !== "available"))
   )
     throw new Error("unavailable_item");
-  const amount = guest ? b.amountMinor : item?.priceMinor;
+  const amount = guest || music ? b.amountMinor : item?.priceMinor;
   if (!validAmount(amount, catalog.support.minMinor, catalog.support.maxMinor))
     throw new Error("invalid_amount");
 
@@ -262,11 +341,13 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
   const payments = stripe(config);
   await verifyStripeAccount(payments, config);
   if (item) await signedFile(item.slug);
+  if (song && buyer)
+    fanId = await musicBuyer(buyer, String(b.locale), song.releaseId);
 
   const measured =
     config.mode === "live" && !guest && b.analyticsConsent === true;
   const client = db();
-  const itemSlug = item?.slug ?? null;
+  const itemSlug = song?.itemId ?? item?.slug ?? null;
   const { error: insertError } = await client.from("checkout_attempts").upsert(
     {
       id: b.requestId,
@@ -283,6 +364,10 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
       payment_mode: config.mode,
       stripe_account_id: config.accountId,
       guest_token_hash: guestHash,
+      ...(music && {
+        transaction_locale: b.locale,
+        music_retry_hash: retryHash,
+      }),
     },
     { onConflict: "id", ignoreDuplicates: true },
   );
@@ -290,13 +375,16 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
   const { data: attempt, error } = await client
     .from("checkout_attempts")
     .select(
-      "id,fan_id,purpose,item_slug,amount_minor,analytics_consent,payment_mode,stripe_account_id,guest_token_hash,status,expires_at,created_at,stripe_session_id,checkout_url",
+      "id,fan_id,purpose,item_slug,amount_minor,transaction_locale,music_retry_hash,analytics_consent,payment_mode,stripe_account_id,guest_token_hash,status,expires_at,created_at,stripe_session_id,checkout_url",
     )
     .eq("id", b.requestId)
     .eq("artist_id", catalog.artistId)
     .single();
   if (error || !attempt) throw new Error("database_unavailable");
   if (
+    (music &&
+      (attempt.transaction_locale !== b.locale ||
+        attempt.music_retry_hash !== retryHash)) ||
     attempt.fan_id !== fanId ||
     attempt.guest_token_hash !== guestHash ||
     attempt.amount_minor !== amount ||
@@ -317,8 +405,8 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
     if (!checkoutUrl(url) || !attemptModeMatches(attempt, config))
       throw new Error("payment_configuration");
   } else {
-    let email: string | undefined;
-    if (fanId) {
+    let email = buyer;
+    if (fanId && !buyer) {
       const { data: fan, error: fanError } = await client
         .from("fans")
         .select("email_normalized")
@@ -332,12 +420,13 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
       attempt_id: attempt.id,
       artist_id: catalog.artistId,
       purpose: b.purpose as string,
+      ...(song && { item_slug: song.itemId, release_id: song.releaseId }),
       ...(operator ? { test_flow: "accion-operator" } : {}),
     };
     const session = await payments.checkout.sessions.create(
       {
         mode: "payment",
-        ...(guest && config.mode === "live"
+        ...(music || (guest && config.mode === "live")
           ? {
               payment_method_types: ["card"],
               adaptive_pricing: { enabled: false },
@@ -346,6 +435,7 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
         ...(guest
           ? { integration_identifier: "jona-d2fan-support-prjxwdha" }
           : {}),
+        ...(music ? { locale: b.locale as "en" | "es" } : {}),
         ...(email ? { customer_email: email } : {}),
         client_reference_id: attempt.id,
         line_items: [
@@ -354,11 +444,16 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
               currency: catalog.currency,
               unit_amount: amount,
               product_data: {
-                name: !item
-                  ? "Support Jona Ferreira"
-                  : item.slug === testItemSlug
-                    ? "Acción — Hi-Res Artwork & Wallpapers"
-                    : `Vault: ${item.slug}`,
+                name: song
+                  ? song.title +
+                    (b.locale === "es"
+                      ? " — Archivo de audio de alta calidad"
+                      : " — High-quality audio file")
+                  : !item
+                    ? "Support Jona Ferreira"
+                    : item.slug === testItemSlug
+                      ? "Acción — Hi-Res Artwork & Wallpapers"
+                      : `Vault: ${item.slug}`,
               },
             },
             quantity: 1,
@@ -409,7 +504,8 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
         fan_id: fanId,
         event_type: "checkout_started",
         event_id: eventId,
-        source: "support_modal",
+        source: song ? "music_download" : "support_modal",
+        ...(song && { release_slug: song.releaseId }),
       },
       { onConflict: "event_id", ignoreDuplicates: true },
     );
@@ -446,7 +542,11 @@ export async function checkoutStatus(
   )
     throw new Error("unauthorized");
   let resumeUrl: string | undefined;
-  if (a.status === "pending_payment" && checkoutUrl(a.checkout_url)) {
+  if (
+    a.purpose !== "music_download" &&
+    a.status === "pending_payment" &&
+    checkoutUrl(a.checkout_url)
+  ) {
     try {
       const config = paymentConfiguration(req);
       const enabled =
@@ -474,14 +574,34 @@ export async function checkoutStatus(
   if (a.status === "completed") {
     const { data: p, error: pError } = await db()
       .from("purchases")
-      .select("id,status")
+      .select("id,status,purpose,vault_item_slug,fan_id,amount_minor,currency")
       .eq("artist_id", catalog.artistId)
       .eq("stripe_checkout_session_id", a.stripe_session_id)
       .eq("checkout_attempt_id", a.id)
       .single();
     if (pError || !p) throw new Error("database_unavailable");
     result.status = p.status === "refunded" ? "refunded" : "completed";
-    result.eventId = `purchase:${p.id}`;
+    if (a.purpose === "music_download") {
+      if (
+        context.mode !== "test" ||
+        !a.fan_id ||
+        p.fan_id !== a.fan_id ||
+        p.purpose !== a.purpose ||
+        p.amount_minor !== a.amount_minor ||
+        p.currency !== a.currency ||
+        p.vault_item_slug !== a.item_slug ||
+        !musicItem(a.item_slug)
+      )
+        throw new Error("unauthorized");
+      if (["paid", "partially_refunded"].includes(p.status)) {
+        try {
+          await musicPath(a.item_slug);
+          result.accessToken = await token("access", "music:" + p.id, 900);
+        } catch {
+          // Preserve confirmed payment and allow retry when storage recovers.
+        }
+      }
+    } else result.eventId = `purchase:${p.id}`;
     if (a.fan_id === null) return result;
     if (p.status !== "refunded" && a.purpose === "vault_unlock")
       result.accessToken = await token("access", p.id, 900);
@@ -508,12 +628,30 @@ export async function checkoutStatus(
 }
 export async function redeemVault(req: Request, b: Record<string, unknown>) {
   const claims = await verify(b.token, "access");
-  const { data: p, error } = await scopedPurchases(paymentContext(req))
-    .eq("id", claims.sub)
-    .eq("purpose", "vault_unlock")
+  const context = paymentContext(req);
+  const music = claims.sub.startsWith("music:");
+  const id = music ? claims.sub.slice(6) : claims.sub;
+  if (music && !uuid(id)) throw new Error("unauthorized");
+  const { data: p, error } = await scopedPurchases(context)
+    .eq("id", id)
+    .eq("purpose", music ? "music_download" : "vault_unlock")
     .single();
   if (error || !p || !p.fan_id || !p.vault_item_slug)
     throw new Error("unauthorized");
+  if (music) {
+    const song = musicItem(p.vault_item_slug);
+    if (
+      !song ||
+      context.mode !== "test" ||
+      Object.keys(b).some((k) => k !== "token")
+    )
+      throw new Error("unauthorized");
+    const path = await musicPath(song.itemId);
+    return {
+      links: [{ title: song.title, url: await signPrivateObject(path) }],
+    };
+  }
+
   const { data: u } = await db()
     .from("vault_unlocks")
     .select("id")

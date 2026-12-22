@@ -24,7 +24,7 @@ const legacySnapshot = (observer, fan) =>
   'jobs',(select jsonb_agg(to_jsonb(j) order by id) from delivery_jobs j where fan_id='${fan}'),
   'checkouts',(select jsonb_agg((to_jsonb(a) - array(
     select key from jsonb_each(to_jsonb(a))
-    where key in ('payment_mode','stripe_account_id','guest_token_hash','meta_context') and value='null'::jsonb
+    where key in ('payment_mode','stripe_account_id','guest_token_hash','meta_context','transaction_locale','music_retry_hash') and value='null'::jsonb
   )) order by id) from checkout_attempts a where fan_id='${fan}'),
   'purchases',(select jsonb_agg(to_jsonb(p) order by id) from purchases p where fan_id='${fan}'),
   'entitlements',(select jsonb_agg(to_jsonb(u) order by id) from vault_unlocks u where fan_id='${fan}'),

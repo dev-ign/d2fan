@@ -50,19 +50,19 @@ export function template(
     purchase: es
       ? [
           "Gracias por apoyar a Jona",
-          "Tu pago está confirmado. Si compraste contenido del Vault, el enlace privado está abajo. Pide un nuevo enlace en la web si caduca.",
+          "Tu pago está confirmado. Si compraste contenido descargable, el enlace privado está abajo. Pide un nuevo enlace en la web si caduca.",
         ]
       : [
           "Thanks for supporting Jona",
-          "Your payment is confirmed. If you purchased Vault content, your private link is below. Request a fresh link on the website if it expires.",
+          "Your payment is confirmed. If you purchased downloadable content, your private link is below. Request a fresh link on the website if it expires.",
         ],
     recovery: es
       ? [
-          "Tu acceso al Vault",
+          "Acceso a tus compras",
           "Estos son los enlaces privados para tus compras activas. Caducan en 48 horas; puedes pedir otros.",
         ]
       : [
-          "Your Vault access",
+          "Your purchase access",
           "Here are private links for your active purchases. They expire in 48 hours; you can request new ones.",
         ],
     reminder: es

@@ -9,7 +9,7 @@ import type {
   CheckoutStatus,
   RewardDownload,
 } from "../../../supabase/shared/contracts";
-import { vaultItems } from "../../data/content";
+import { releases, vaultItems } from "../../data/content";
 import { runtime } from "../../config/runtime";
 type Feedback =
   | { copy: keyof SiteMessages["transaction"] }
@@ -89,6 +89,11 @@ export function TransactionExperience({
         : locale === "es"
           ? t.requestError
           : message.error;
+  const song =
+    status?.purpose === "music_download"
+      ? releases.find((r) => "music-" + r.id === status.itemSlug)
+      : undefined;
+  const paidSong = song && status?.status === "completed";
   const purchasedItem = vaultItems.find(
     (item) => item.slug === status?.itemSlug,
   );
@@ -155,6 +160,7 @@ export function TransactionExperience({
     let accessToken = status?.accessToken ?? "";
     if (context?.mode === "status") {
       const current = await checkoutService.status(context.token);
+      if (current.success && song) setStatus(current.data);
       if (
         !current.success ||
         current.data.status !== "completed" ||
@@ -262,19 +268,42 @@ export function TransactionExperience({
               /* Optional storage. */
             }
           }}
-          className="support-dialog"
+          className={song ? "support-dialog music-order" : "support-dialog"}
         >
           <p className="eyebrow red-text">{t.transaction.direct}</p>
-          <h2 className="display-heading">
-            {t.transaction.first} <em>{t.transaction.second}</em>
+          <h2 className={paidSong ? undefined : "display-heading"}>
+            {paidSong ? (
+              t.musicPurchase.success
+            ) : (
+              <>
+                {t.transaction.first} <em>{t.transaction.second}</em>
+              </>
+            )}
           </h2>
           {context.mode === "status" && (
             <>
+              {song && status && (
+                <div className="music-track">
+                  <img src={song.coverArt} width="72" height="72" alt="" />
+                  <strong>{song.title}</strong>
+                  <b>
+                    {new Intl.NumberFormat(locale, {
+                      style: "currency",
+                      currency: status.currency,
+                      currencyDisplay: "code",
+                    }).format(status.amountMinor / 100)}
+                  </b>
+                </div>
+              )}
               <p role="status">
                 {!status
                   ? t.transaction.verifying
                   : status.status === "completed"
-                    ? t.transaction.confirmed
+                    ? paidSong
+                      ? status.accessToken
+                        ? t.musicPurchase.ready
+                        : t.musicPurchase.unavailable
+                      : t.transaction.confirmed
                     : status.status === "refunded"
                       ? t.transaction.refunded
                       : status.status === "expired"
@@ -282,14 +311,17 @@ export function TransactionExperience({
                         : status.status === "failed"
                           ? t.transaction.failed
                           : status.status === "cancelled" || cancelled
-                            ? status.purpose === "tip"
+                            ? status.purpose === "tip" || song
                               ? t.transaction.tipCanceled
                               : t.transaction.canceled
-                            : t.transaction.waiting}
+                            : song
+                              ? t.musicPurchase.pending
+                              : t.transaction.waiting}
               </p>
               {purchasedItem && <p>{vaultCopy(purchasedItem, t).title}</p>}
               {(!status ||
-                ["draft", "pending_payment"].includes(status.status)) && (
+                ["draft", "pending_payment"].includes(status.status) ||
+                (paidSong && !status.accessToken)) && (
                 <button
                   className="button button--outline"
                   type="button"
@@ -300,16 +332,24 @@ export function TransactionExperience({
               )}
               {status?.status === "completed" &&
                 status.purpose === "vault_unlock" && <p>{deliveryMessage}</p>}
-              {status?.purpose === "tip" && runtime.paymentSupportEmail && (
-                <p>
-                  <a
-                    className="support-payment-link"
-                    href={`mailto:${runtime.paymentSupportEmail}`}
-                  >
-                    {t.supportUI.paymentHelp}
-                  </a>
-                </p>
+              {paidSong && (
+                <details>
+                  <summary>{t.musicPurchase.help}</summary>
+                  <p>{deliveryMessage}</p>
+                  <p>{t.musicPurchase.recovery}</p>
+                </details>
               )}
+              {(status?.purpose === "tip" || song) &&
+                runtime.paymentSupportEmail && (
+                  <p>
+                    <a
+                      className="support-payment-link"
+                      href={`mailto:${runtime.paymentSupportEmail}`}
+                    >
+                      {t.supportUI.paymentHelp}
+                    </a>
+                  </p>
+                )}
             </>
           )}
           {context.mode === "status" &&

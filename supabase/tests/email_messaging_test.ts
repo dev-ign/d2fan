@@ -1147,3 +1147,35 @@ Deno.test(
     );
   },
 );
+
+Deno.test(
+  "music delivery uses purchase language independently of fan language",
+  async () => {
+    const { calls, deps } = harness({
+      async purchases() {
+        return [
+          {
+            id: "purchase",
+            purpose: "music_download",
+            status: "paid",
+            amount_minor: 625,
+            currency: "usd",
+            vault_item_slug: "music-cafe",
+            transactionLocale: "en",
+          },
+        ];
+      },
+    });
+    await deliverEmailJob(
+      job({ kind: "purchase", payload: { purchaseId: "purchase" } }),
+      readEmailConfig(get),
+      deps,
+    );
+    const body = calls.find((c) => c.type === "send")!.body as OutgoingEmail;
+    assert(
+      body.text.includes("6.25 USD · Café — High-quality audio file") &&
+        body.text.includes("#access=") &&
+        !body.text.includes("#confirm="),
+    );
+  },
+);

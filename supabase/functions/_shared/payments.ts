@@ -117,7 +117,7 @@ export function scopedPurchases(context: PaymentContext) {
   return db()
     .from("purchases")
     .select(
-      "id,fan_id,purpose,status,amount_minor,currency,vault_item_slug,checkout_attempts!inner(payment_mode,stripe_account_id)",
+      "id,fan_id,purpose,status,amount_minor,currency,vault_item_slug,checkout_attempts!inner(payment_mode,stripe_account_id,transaction_locale)",
     )
     .eq("artist_id", catalog.artistId)
     .eq("checkout_attempts.payment_mode", context.mode)
