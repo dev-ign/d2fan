@@ -196,12 +196,14 @@ export const english = {
     first: "Support my",
     second: "journey.",
     message:
-      "Your support keeps my music independent. Choose an amount and get this song as a high-quality MP3.",
+      "Your support helps me continue creating music independently. As a thank you, you’ll receive a high-quality audio file of this song.",
+    compact: "Support my journey",
+    reward: "High-quality audio file",
     custom: "Other",
     range: "Use {min}–{max} and up to two decimals.",
     action: "Support & download",
     review: "Review your purchase",
-    ready: "Your MP3 would be ready to download here.",
+    ready: "Your high-quality audio file is ready to download.",
     help: "Need help with your download?",
     preview: "Demo only · No charge, email or download",
     delivery:
@@ -549,12 +551,14 @@ export const spanish: SiteMessages = {
     first: "Apoya mi",
     second: "camino.",
     message:
-      "Con tu apoyo puedo seguir creando música de forma independiente. Elige un monto y recibe esta canción en MP3 de alta calidad.",
+      "Tu apoyo me ayuda a seguir creando música de forma independiente. Como agradecimiento, recibirás un archivo de audio de alta calidad de esta canción.",
+    compact: "Apoya mi camino",
+    reward: "Archivo de audio de alta calidad",
     custom: "Otro",
     range: "Usa entre {min} y {max} y hasta dos decimales.",
     action: "Apoya y descarga",
     review: "Revisa tu compra",
-    ready: "Aquí podrías descargar tu MP3.",
+    ready: "Tu archivo de audio de alta calidad está listo para descargar.",
     help: "¿Necesitas ayuda con tu descarga?",
     preview: "Simulación · Sin cobros, correos ni descargas",
     delivery:

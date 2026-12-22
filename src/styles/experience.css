@@ -524,6 +524,20 @@ html[data-experience="home"] {
 .stream-menu a:focus-visible {
   outline-offset: -3px;
 }
+.release-actions:has(.music-support-link) {
+  gap: 4px 18px;
+}
+.music-support-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  color: var(--lime-support);
+  font: 600 14px var(--font-body);
+}
+.music-support-link:hover svg {
+  fill: currentColor;
+}
 .release-link {
   display: inline-flex;
   align-items: center;
@@ -1322,6 +1336,7 @@ html[data-experience="home"] {
 .music-order button:disabled {
   cursor: not-allowed;
 }
+.music-order .form-status--error,
 .release-support .form-status--error,
 .music-order [role="alert"] {
   color: var(--red-text);

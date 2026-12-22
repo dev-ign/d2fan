@@ -1,4 +1,4 @@
-import { ArrowDownToLine, LockKeyhole } from "lucide-react";
+import { Heart, ArrowDownToLine, LockKeyhole } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   eligibleOffer,
@@ -32,19 +32,34 @@ const reviewOffers: ReleaseOffer[] = ["cafe", "sayyouluvme"].map(
 );
 
 const outcomes = {
+  development: "success",
   "commerce-review": "success",
   "commerce-failed": "failed",
   "commerce-canceled": "canceled",
   "commerce-expired": "expired",
 } as const;
 
-export function ReleaseSupport({ release }: { release: MusicRelease }) {
+export function ReleaseSupport({
+  release,
+  compact = false,
+}: {
+  release: MusicRelease;
+  compact?: boolean;
+}) {
   const mode = import.meta.env.MODE;
-  if (!import.meta.env.DEV || !Object.hasOwn(outcomes, mode)) return null;
+  if (
+    !import.meta.env.DEV ||
+    import.meta.env.VITE_VERCEL_ENV ||
+    !["localhost", "127.0.0.1"].includes(location.hostname) ||
+    !Object.hasOwn(outcomes, mode)
+  )
+    return null;
   const offer = reviewOffers.find((item) => item.releaseId === release.id);
   if (!offer || !eligibleOffer(release.id, offer)) return null;
   return (
     <MusicOffer
+      key={release.id}
+      compact={compact}
       release={release}
       offer={offer}
       outcome={outcomes[mode as keyof typeof outcomes]}
@@ -57,10 +72,12 @@ type Outcome = (typeof outcomes)[keyof typeof outcomes];
 function MusicOffer({
   release,
   offer,
+  compact,
   outcome,
 }: {
   release: MusicRelease;
   offer: ReleaseOffer;
+  compact: boolean;
   outcome: Outcome;
 }) {
   const { locale, t } = useLocale();
@@ -101,12 +118,9 @@ function MusicOffer({
     return () => window.clearTimeout(id);
   }, [stage, outcome]);
 
-  return (
-    <section className="release-support" aria-labelledby="music-offer-title">
-      <h2 id="music-offer-title">
-        {copy.first} <em>{copy.second}</em>
-      </h2>
-      <p>{copy.message}</p>
+  const prices = (
+    <>
+      {" "}
       <fieldset className="music-prices">
         <legend className="sr-only">{t.amount} (USD)</legend>
         {offer.presets.map((value) => (
@@ -139,7 +153,7 @@ function MusicOffer({
           />
         )}
       </fieldset>
-      {range && (
+      {range && (!compact || !valid) && (
         <p
           id="price-hint"
           aria-live="polite"
@@ -153,18 +167,45 @@ function MusicOffer({
               })}
         </p>
       )}
-      <button
-        className="button button--lime support-continue"
-        type="button"
-        disabled={!valid}
-        onClick={() => setStage("review")}
-        aria-haspopup="dialog"
-      >
-        <ArrowDownToLine size={18} aria-hidden="true" />
-        {copy.action}
-        {preset === null && valid && minor !== null && ` · ${money(minor)}`}
-      </button>
-      {stage !== "closed" && minor !== null && (
+    </>
+  );
+  return (
+    <>
+      {" "}
+      {compact ? (
+        <button
+          type="button"
+          className="music-support-link"
+          aria-haspopup="dialog"
+          onClick={() => setStage("review")}
+        >
+          <Heart size={16} aria-hidden="true" />
+          {copy.compact}
+        </button>
+      ) : (
+        <section
+          className="release-support"
+          aria-labelledby="music-offer-title"
+        >
+          <h2 id="music-offer-title">
+            {copy.first} <em>{copy.second}</em>
+          </h2>
+          <p>{copy.message}</p>
+          {prices}
+          <button
+            className="button button--lime support-continue"
+            type="button"
+            disabled={!valid}
+            onClick={() => setStage("review")}
+            aria-haspopup="dialog"
+          >
+            <ArrowDownToLine size={18} aria-hidden="true" />
+            {copy.action}
+            {preset === null && valid && minor !== null && ` · ${money(minor)}`}
+          </button>
+        </section>
+      )}
+      {stage !== "closed" && (
         <Dialog title={copy.review} onClose={close} className="music-order">
           <p className="music-demo">{copy.preview}</p>
           <h2>{stage === "success" ? copy.success : copy.review}</h2>
@@ -173,16 +214,19 @@ function MusicOffer({
             <div>
               <strong>{release.title}</strong>
               <span>{release.artistCredit ?? artist.displayName}</span>
-              <span>{offer.format} · 320 kbps</span>
+              <span>{copy.reward}</span>
             </div>
-            <b>{money(minor)}</b>
+            {valid && minor !== null && <b>{money(minor)}</b>}
           </div>
           {stage === "review" && (
             <form
               noValidate
               onSubmit={(event) => {
                 event.preventDefault();
-                const input = event.currentTarget.querySelector("input")!;
+                if (!valid) return;
+                const input = event.currentTarget.querySelector(
+                  'input[type="email"]',
+                )!;
                 try {
                   normalizeEmail(input.value);
                 } catch {
@@ -193,6 +237,7 @@ function MusicOffer({
                 setStage("loading");
               }}
             >
+              {compact && prices}
               <label className="form-label">
                 {t.transaction.email}
                 <input
@@ -214,6 +259,7 @@ function MusicOffer({
               </p>
               <button
                 type="submit"
+                disabled={!valid}
                 className="button button--lime support-continue"
               >
                 <LockKeyhole size={16} aria-hidden="true" />
@@ -243,7 +289,7 @@ function MusicOffer({
                 className="button button--lime support-continue"
                 disabled
               >
-                {text(t.transaction.download, { title: offer.format })}
+                {text(t.transaction.download, { title: release.title })}
               </button>
               <details className="fine-print support-refund-policy">
                 <summary>{copy.help}</summary>
@@ -263,6 +309,6 @@ function MusicOffer({
           )}
         </Dialog>
       )}
-    </section>
+    </>
   );
 }

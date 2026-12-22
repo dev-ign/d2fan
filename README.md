@@ -66,13 +66,7 @@ After approval, set the ignored local VITE_SUPABASE_URL and publishable key to t
 
 ### Release commerce review
 
-The music offer is a development-only simulation. Run the following with dummy data, then visit `/music/cafe` or `/music/sayyouluvme`. Use `/music/shorty` for the unconfigured case. For other outcomes replace `commerce-review` with `commerce-canceled`, `commerce-failed` or `commerce-expired`.
-
-```sh
-VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_PUBLISHABLE_KEY=local-mock VITE_SUPPORT_ENABLED=false VITE_COMMERCE_ENABLED=false npm run dev -- --host 127.0.0.1 --mode commerce-review
-```
-
-The release page requires a development build and the existing payment environment check. The mock validates the email locally and never submits it. There is no real Checkout, download or recovery request. Production and preview builds exclude the review flow even if an offer exists.
+Run `npm run dev` and open the printed localhost URL at `/#music` (choose Café or SayYouLuvMe), `/music/cafe` or `/music/sayyouluvme`. No keys or backend needed. Shorty is unconfigured. Select an amount and enter a dummy address to simulate processing and success. Restart with `npm run dev -- --mode commerce-canceled` (or `commerce-failed`, `commerce-expired`) for other outcomes. Only local development on localhost or 127.0.0.1 renders these demos. The email stays in the browser. No Checkout, delivery, download or recovery request occurs.
 
 For local review only, configure `reviewOffers` in `src/features/music/ReleaseSupport.tsx` using an existing release ID. The shared `ReleaseOffer` contract in `supabase/shared/release-commerce.ts` derives the expected item ID as `music-<releaseId>` for the distinct `music_download` purpose. Use positive USD cents, one preset for a fixed price or several for a choice, a default from those presets and optional inclusive custom bounds. US$5/10/20, the US$5–100 range and 320 kbps MP3 are proposals. Missing rights, readiness, availability or invalid pricing hide the offer.
 

@@ -51,18 +51,20 @@ it("accepts a fixed offer but fails closed on absent readiness, mismatched items
     expect(eligibleOffer("cafe", { ...offer, ...change })).toBe(false);
 });
 
-function show(id: string, locale: Locale = "en") {
+function show(id: string, locale: Locale = "en", compact = false) {
   const release = releases.find((r) => r.id === id)!;
   return render(
     <LocaleContext.Provider value={{ locale, setLocale: vi.fn() }}>
-      <ReleaseSupport release={release} />
+      <ReleaseSupport compact={compact} release={release} />
     </LocaleContext.Provider>,
   );
 }
 
-it("keeps the normal release closed and only reviews configured songs", () => {
+it("keeps production closed and reviews configured songs in development", () => {
+  vi.stubEnv("MODE", "development");
+  vi.stubEnv("DEV", false);
   expect(show("cafe").container.childElementCount).toBe(0);
-  vi.stubEnv("MODE", "commerce-review");
+  vi.stubEnv("DEV", true);
   expect(show("shorty").container.childElementCount).toBe(0);
   show("cafe");
   fireEvent.click(screen.getByRole("button", { name: "US$10" }));
@@ -107,4 +109,19 @@ it("validates custom USD and delivery email in Spanish without submitting anythi
   expect(dialog.getByText("Gracias por apoyar mi camino.")).toBeTruthy();
   expect(dialog.queryByRole("link")).toBeNull();
   expect(request).not.toHaveBeenCalled();
+});
+
+it("opens the selected song with fresh pricing from Music", () => {
+  vi.stubEnv("MODE", "development");
+  const first = show("cafe", "en", true);
+  fireEvent.click(screen.getByText("Support my journey"));
+  expect(screen.getByText("High-quality audio file")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "US$20" }));
+  first.unmount();
+  show("sayyouluvme", "en", true);
+  fireEvent.click(screen.getByText("Support my journey"));
+  expect(screen.getByText("SayYouLuvMe")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "US$5", pressed: true }),
+  ).toBeTruthy();
 });

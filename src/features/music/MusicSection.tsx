@@ -1,3 +1,4 @@
+import { ReleaseSupport } from "./ReleaseSupport";
 import { useLocale, text, audioError } from "../../hooks/useLocale";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -145,6 +146,7 @@ export function MusicSection({
             )}
             <div className="release-actions">
               <StreamingMenu key={active.id} release={active} />
+              <ReleaseSupport compact release={active} />
               <Link className="release-link" to={`/music/${active.slug}`}>
                 {t.music.releasePage} <ArrowRight size={18} />
               </Link>

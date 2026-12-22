@@ -186,9 +186,7 @@ export function ReleasePage({ serverTime }: { serverTime?: number }) {
                 <ArrowDown size={14} aria-hidden="true" />
               </Link>
             </div>
-            {import.meta.env.DEV && runtime.paymentApi && !upcoming && (
-              <ReleaseSupport key={release.id} release={release} />
-            )}
+            {!upcoming && <ReleaseSupport key={release.id} release={release} />}
             <section
               className="release-capture"
               id="release-signup"
