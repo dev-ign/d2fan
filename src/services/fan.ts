@@ -28,20 +28,20 @@ export const fanService = {
       testing ? runtime.paymentTestApi : runtime.api,
     ),
   recover: (email: string) =>
-    api<RecoveryResponse>("recover-access", { email }),
+    api<RecoveryResponse>("recover-access", { email }, runtime.paymentApi),
 };
 export const checkoutService = {
   create: (request: CheckoutRequest) =>
     api<CheckoutResponse>(
       "create-checkout",
       measuredRequest(request),
-      request.operatorTestToken ? runtime.paymentTestApi : runtime.api,
+      request.operatorTestToken ? runtime.paymentTestApi : runtime.paymentApi,
     ),
   status: (token: string) =>
     api<CheckoutStatus>(
       "checkout-status",
       { token },
-      runtime.paymentTestApi || runtime.api,
+      runtime.paymentTestApi || runtime.paymentApi,
     ),
 };
 export const vaultService = {
@@ -53,7 +53,7 @@ export const vaultService = {
     api<{ links: { title: string; url: string }[] }>(
       "redeem-vault",
       { token },
-      runtime.paymentTestApi || runtime.api,
+      runtime.paymentTestApi || runtime.paymentApi,
     ),
   consent: (token: string, action: "confirm" | "unsubscribe") =>
     api<{ message: string }>("manage-consent", { token, action }),

@@ -15,6 +15,7 @@ import {
   env,
 } from "../supabase/functions/_shared/platform.ts";
 
+import { stripeWebhook } from "../supabase/functions/stripe-webhook/index.ts";
 import { paymentConfiguration } from "../supabase/functions/_shared/payments.ts";
 
 if (Deno.env.get("ACCION_TEST_CHECKOUT") !== "true")
@@ -22,7 +23,9 @@ if (Deno.env.get("ACCION_TEST_CHECKOUT") !== "true")
 if (paymentConfiguration().mode !== "test")
   throw new Error("Stripe test key required");
 
+env("STRIPE_WEBHOOK_SECRET");
 const handlers: Record<string, (req: Request) => Promise<Response>> = {
+  "stripe-webhook": stripeWebhook,
   "payment-test-access": endpoint((req, b) =>
     authorizePaymentTest(req, b.token),
   ),

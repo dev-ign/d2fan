@@ -4,22 +4,24 @@ import {
   checkoutStatus,
   redeemVault,
 } from "../functions/_shared/handlers.ts";
+import { emailStore, type EmailJob } from "../functions/_shared/email-store.ts";
 import { signToken } from "../functions/_shared/security.ts";
 import { token } from "../functions/_shared/platform.ts";
-import { stripe } from "../functions/_shared/payments.ts";
+import { attemptModeMatches, stripe } from "../functions/_shared/payments.ts";
 import { stripeWebhook } from "../functions/stripe-webhook/index.ts";
 const secret = "local-unit-tests-only-secret-with-at-least-32-characters";
 const req = new Request("http://127.0.0.1:54324/functions/v1/create-checkout", {
   headers: { origin: "http://localhost:5173" },
 });
 function setup() {
+  Deno.env.delete("DENO_DEPLOYMENT_ID");
   for (const [name, value] of Object.entries({
     ACCION_TEST_CHECKOUT: "true",
     ACCION_TEST_TOKEN_SECRET: secret,
     ACCESS_TOKEN_SECRET: secret,
     STRIPE_SECRET_KEY: "sk_test_mock",
     STRIPE_PAYMENT_MODE: "test",
-    STRIPE_ACCOUNT_ID: "acct_mock",
+    STRIPE_ACCOUNT_ID: "acct_1UU6trFaxpknY0U7",
     SUPPORT_ENABLED: "true",
     COMMERCE_ENABLED: "false",
     STRIPE_WEBHOOK_SECRET: "whsec_mock",
@@ -128,6 +130,27 @@ Deno.test(
           ).status === 503,
         );
       }
+      setup();
+      for (const [key, value] of [
+        ["SUPABASE_URL", "https://ylpioamwlgunckivzwof.supabase.co"],
+        ["SUPABASE_URL", "https://unknown.supabase.co"],
+        ["STRIPE_ACCOUNT_ID", "acct_1UU9EdFU4mYiUHZF"],
+        ["PUBLIC_SITE_URL", "https://jonaferreira.com"],
+      ]) {
+        Deno.env.set(key, value);
+        await denied(() => Promise.resolve(stripe()));
+        setup();
+      }
+      assert(
+        !attemptModeMatches(
+          {
+            payment_mode: null,
+            stripe_account_id: null,
+            stripe_session_id: "cs_test_legacy",
+          },
+          { mode: "test", accountId: "acct_1UU6trFaxpknY0U7" },
+        ),
+      );
       assert(requests === 0);
       for (const key of ["sk_test_mock", "rk_test_mock", "rkcs_test_mock"]) {
         Deno.env.set("STRIPE_SECRET_KEY", key);
@@ -202,12 +225,17 @@ Deno.test(
       purpose: "vault_unlock",
       itemSlug: "accion-wallpaper",
       amountMinor: 1,
-      analyticsConsent: false,
+      analyticsConsent: true,
     };
     let charged = 0,
       signed = 0;
     globalThis.fetch = (input, init) => {
       const url = String(input);
+      if (url.includes("/checkout_attempts") && init?.method === "POST") {
+        const data = JSON.parse(String(init.body));
+        assert(data.analytics_consent === false && !data.meta_context);
+        return Promise.resolve(json(null));
+      }
       if (url.includes("/storage/v1/object/sign/")) {
         signed++;
         assert(url.endsWith("/vault-private/paid/accion-wallpaper-pack.zip"));
@@ -232,7 +260,7 @@ Deno.test(
             currency: "usd",
             status: "draft",
             payment_mode: "test",
-            stripe_account_id: "acct_mock",
+            stripe_account_id: "acct_1UU6trFaxpknY0U7",
             guest_token_hash: null,
             stripe_session_id: null,
             checkout_url: null,
@@ -241,7 +269,7 @@ Deno.test(
           }),
         );
       if (url.endsWith("/v1/account"))
-        return Promise.resolve(json({ id: "acct_mock" }));
+        return Promise.resolve(json({ id: "acct_1UU6trFaxpknY0U7" }));
       if (url.includes("/checkout/sessions")) {
         charged++;
         assert(
@@ -315,6 +343,10 @@ Deno.test(
         return Promise.resolve(
           json({
             id: attempt,
+            payment_mode: "test",
+            stripe_account_id: "acct_1UU6trFaxpknY0U7",
+            stripe_session_id: "cs_test_mock",
+            fan_id: "fan",
             status: completed ? "completed" : "pending_payment",
             purpose: "vault_unlock",
             item_slug: "accion-wallpaper",
@@ -322,7 +354,18 @@ Deno.test(
             currency: "usd",
           }),
         );
-      if (url.includes("/purchases"))
+      if (url.includes("/purchases")) {
+        const params = new URL(url).searchParams;
+        if (params.has("id")) {
+          assert(params.get("select")?.includes("checkout_attempts!inner"));
+          assert(params.get("checkout_attempts.payment_mode") === "eq.test");
+          assert(
+            params.get("checkout_attempts.stripe_account_id") ===
+              "eq.acct_1UU6trFaxpknY0U7",
+          );
+          assert(params.get("purpose") === "eq.vault_unlock");
+          assert(params.get("status") === "in.(paid,partially_refunded)");
+        }
         return Promise.resolve(
           json({
             id: purchase,
@@ -331,6 +374,7 @@ Deno.test(
             vault_item_slug: "accion-wallpaper",
           }),
         );
+      }
       if (url.includes("/vault_unlocks"))
         return Promise.resolve(json(active ? { id: "unlock" } : null));
       if (url.includes("/storage/")) {
@@ -344,6 +388,8 @@ Deno.test(
       assert(!(await checkoutStatus(req, { token: statusToken })).accessToken);
       await denied(() => redeemVault(req, { token: statusToken }));
       completed = true;
+      Deno.env.set("ACCION_TEST_CHECKOUT", "false");
+      Deno.env.delete("STRIPE_SECRET_KEY");
       const paid = await checkoutStatus(req, { token: statusToken });
       assert(paid.accessToken);
       await denied(() => redeemVault(req, { token: paid.accessToken }));
@@ -356,6 +402,38 @@ Deno.test(
       assert(Number(signing) === 1);
     } finally {
       globalThis.fetch = original;
+    }
+  },
+);
+
+Deno.test(
+  "recovery selects only this fan's completed purchases for the configured merchant",
+  async () => {
+    setup();
+    const original = fetch;
+    let reads = 0;
+    globalThis.fetch = (input) => {
+      const params = new URL(String(input)).searchParams;
+      assert(params.get("fan_id") === "eq.fan");
+      assert(params.get("checkout_attempts.status") === "eq.completed");
+      assert(params.get("checkout_attempts.payment_mode") === "eq.test");
+      assert(
+        params.get("checkout_attempts.stripe_account_id") ===
+          "eq.acct_1UU6trFaxpknY0U7",
+      );
+      assert(params.get("select")?.includes("checkout_attempts!inner"));
+      reads++;
+      return Promise.resolve(json([]));
+    };
+    try {
+      const job = { kind: "recovery", fan_id: "fan" } as EmailJob;
+      assert((await emailStore().purchases(job)).length === 0);
+      Deno.env.set("SUPABASE_URL", "https://ylpioamwlgunckivzwof.supabase.co");
+      await denied(() => emailStore().purchases(job));
+      assert(reads === 1);
+    } finally {
+      globalThis.fetch = original;
+      setup();
     }
   },
 );
@@ -387,7 +465,7 @@ function guestPaymentFixture(live = false) {
       item_slug: null,
       purpose: "tip",
       payment_mode: live ? "live" : "test",
-      stripe_account_id: "acct_mock",
+      stripe_account_id: "acct_1UU6trFaxpknY0U7",
     },
     session: {
       id: sessionId,
@@ -412,6 +490,14 @@ Deno.test(
     const original = fetch;
     const { attempt, session } = guestPaymentFixture(true);
     Deno.env.set("STRIPE_PAYMENT_MODE", "live");
+    Deno.env.set("STRIPE_ACCOUNT_ID", "acct_1UU9EdFU4mYiUHZF");
+    Deno.env.set("PUBLIC_SITE_URL", "https://jonaferreira.com");
+    Deno.env.set("SUPABASE_URL", "https://ylpioamwlgunckivzwof.supabase.co");
+    Deno.env.set(
+      "DENO_DEPLOYMENT_ID",
+      "ylpioamwlgunckivzwof_" + crypto.randomUUID() + "_1",
+    );
+    attempt.stripe_account_id = "acct_1UU9EdFU4mYiUHZF";
     Deno.env.set("STRIPE_SECRET_KEY", "sk_live_fixture");
     Deno.env.set("SUPPORT_ENABLED", "false"); // Previously issued sessions are still processed.
     const fulfilled = new Set<string>();
@@ -419,7 +505,7 @@ Deno.test(
     globalThis.fetch = (input, init) => {
       const url = new URL(String(input));
       if (url.pathname === "/v1/account")
-        return Promise.resolve(json({ id: "acct_mock" }));
+        return Promise.resolve(json({ id: "acct_1UU9EdFU4mYiUHZF" }));
       if (url.pathname.includes("/v1/checkout/sessions/"))
         return Promise.resolve(json(session));
       if (url.pathname === "/rest/v1/checkout_attempts") {
@@ -459,6 +545,12 @@ Deno.test(
         }),
       );
     try {
+      Deno.env.set("SUPABASE_URL", "http://localhost:54321");
+      assert(
+        (await send("checkout.session.completed")).status === 503 &&
+          !fulfilled.size,
+      );
+      Deno.env.set("SUPABASE_URL", "https://ylpioamwlgunckivzwof.supabase.co");
       session.payment_status = "unpaid";
       assert(
         (await send("checkout.session.completed")).status === 200 &&
@@ -549,7 +641,7 @@ Deno.test(
     globalThis.fetch = (input, init) => {
       const url = new URL(String(input));
       if (url.pathname === "/v1/account")
-        return Promise.resolve(json({ id: "acct_mock" }));
+        return Promise.resolve(json({ id: "acct_1UU6trFaxpknY0U7" }));
       if (url.pathname.startsWith("/v1/charges/"))
         return Promise.resolve(
           json({

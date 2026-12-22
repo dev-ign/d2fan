@@ -26,7 +26,7 @@ for (const [name, value] of Object.entries({
   PUBLIC_SITE_URL: "http://localhost:5173",
   STRIPE_SECRET_KEY: "sk_test_local_only",
   STRIPE_PAYMENT_MODE: "test",
-  STRIPE_ACCOUNT_ID: "acct_mock",
+  STRIPE_ACCOUNT_ID: "acct_1UU6trFaxpknY0U7",
   SCHEDULER_SECRET: secret,
 }))
   Deno.env.set(name, value);
@@ -374,7 +374,9 @@ Deno.test(
 Deno.test(
   "invalid input is rejected before network; coming-soon products never charge",
   async () => {
-    const req = new Request("http://localhost");
+    const req = new Request("http://localhost", {
+      headers: { origin: "http://localhost:5173" },
+    });
     await rejects(() => captureFan(req, { email: "bad" }), "invalid_email");
     const captureToken = await token("capture", "fan", 300);
     Deno.env.set("SUPPORT_ENABLED", "true");
@@ -735,10 +737,12 @@ Deno.test(
     let requestId = crypto.randomUUID();
     const guestToken = crypto.randomUUID();
     const body = { requestId, guestToken, purpose: "tip", amountMinor: 1525 };
-    const req = new Request("http://localhost");
+    const req = new Request("http://localhost", {
+      headers: { origin: "http://localhost:5173" },
+    });
     let attempt: Record<string, unknown> | undefined;
     let creates = 0;
-    let merchant = "acct_mock";
+    let merchant = "acct_1UU6trFaxpknY0U7";
     let live = false;
     const json = (value: unknown) =>
       new Response(JSON.stringify(value), {
@@ -838,7 +842,7 @@ Deno.test(
       merchant = "acct_wrong";
       await rejects(() => createCheckout(req, body), "payment_configuration");
       assert(!attempt && creates === 0);
-      merchant = "acct_mock";
+      merchant = "acct_1UU6trFaxpknY0U7";
       const created = await createCheckout(req, body);
       const replay = await createCheckout(req, body);
       assert(
@@ -855,7 +859,7 @@ Deno.test(
       );
       assert(
         stored.payment_mode === "test" &&
-          stored.stripe_account_id === "acct_mock",
+          stored.stripe_account_id === "acct_1UU6trFaxpknY0U7",
       );
       assert(stored.guest_token_hash === (await digest(guestToken)));
       await rejects(
@@ -884,6 +888,19 @@ Deno.test(
           .checkoutUrl,
       );
       stored.status = "completed";
+      for (const [field, value] of [
+        ["stripe_account_id", "acct_wrong"],
+        ["payment_mode", "live"],
+        ["stripe_session_id", "cs_live_mock"],
+      ]) {
+        const prior = stored[field];
+        stored[field] = value;
+        await rejects(
+          () => checkoutStatus(req, { token: created.statusToken }),
+          "unauthorized",
+        );
+        stored[field] = prior;
+      }
       const paid = await checkoutStatus(req, { token: created.statusToken });
       assert(
         paid.status === "completed" &&
@@ -896,15 +913,48 @@ Deno.test(
       requestId = crypto.randomUUID();
       Deno.env.set("STRIPE_PAYMENT_MODE", "live");
       Deno.env.set("STRIPE_SECRET_KEY", "sk_live_local_only");
+      merchant = "acct_1UU9EdFU4mYiUHZF";
+      Deno.env.set("STRIPE_ACCOUNT_ID", "acct_1UU9EdFU4mYiUHZF");
       Deno.env.set("PUBLIC_SITE_URL", "https://jonaferreira.com");
+      Deno.env.set("SUPABASE_URL", "https://ylpioamwlgunckivzwof.supabase.co");
+      Deno.env.set(
+        "DENO_DEPLOYMENT_ID",
+        "ylpioamwlgunckivzwof_" + crypto.randomUUID() + "_1",
+      );
       Deno.env.set("SUPPORT_ENABLED", "true");
-      await createCheckout(req, { ...body, requestId });
+      const from = (origin: string) =>
+        new Request("https://checkout", { headers: { origin } });
+      await rejects(
+        () => createCheckout(req, { ...body, requestId }),
+        "payment_configuration",
+      );
+      await rejects(
+        () =>
+          createCheckout(from("https://preview.vercel.app"), {
+            ...body,
+            requestId,
+          }),
+        "payment_configuration",
+      );
+      const production = from("https://jonaferreira.com");
+      const deployment = Deno.env.get("DENO_DEPLOYMENT_ID")!;
+      Deno.env.delete("DENO_DEPLOYMENT_ID");
+      await rejects(
+        () => createCheckout(production, { ...body, requestId }),
+        "payment_configuration",
+      );
+      Deno.env.set("DENO_DEPLOYMENT_ID", deployment);
+      assert(Number(creates) === 1);
+      await createCheckout(production, { ...body, requestId });
       assert(Number(creates) === 2);
     } finally {
       globalThis.fetch = original;
       Deno.env.delete("SUPPORT_ENABLED");
       Deno.env.delete("COMMERCE_ENABLED");
       Deno.env.set("STRIPE_PAYMENT_MODE", "test");
+      Deno.env.delete("DENO_DEPLOYMENT_ID");
+      Deno.env.set("SUPABASE_URL", "http://localhost:54321");
+      Deno.env.set("STRIPE_ACCOUNT_ID", "acct_1UU6trFaxpknY0U7");
       Deno.env.set("STRIPE_SECRET_KEY", "sk_test_local_only");
       Deno.env.set("PUBLIC_SITE_URL", "http://localhost:5173");
     }
@@ -1031,7 +1081,7 @@ Deno.test(
       EMAIL_PROVIDER_API_KEY: "re_mock",
       EMAIL_FROM_ADDRESS: "music@jonaferreira.com",
       SUPPORT_EMAIL: "support@example.com",
-      PUBLIC_SITE_URL: "https://example.com",
+      PUBLIC_SITE_URL: "https://localhost:5173",
       PRIVATE_FILE_PATHS: '{"lead-magnet":"rewards/accion-wallpaper.jpg"}',
     };
     const previous = new Map(
@@ -1040,7 +1090,9 @@ Deno.test(
     for (const [name, value] of Object.entries(settings))
       Deno.env.set(name, value);
     const original = fetch,
-      req = new Request("http://localhost"),
+      req = new Request("http://localhost", {
+        headers: { origin: "https://localhost:5173" },
+      }),
       statusToken = await token("status", "attempt", 300);
     const captureRequest = {
       requestId: crypto.randomUUID(),
@@ -1085,6 +1137,9 @@ Deno.test(
         return Promise.resolve(
           Response.json({
             status: "completed",
+            payment_mode: "test",
+            stripe_account_id: "acct_1UU6trFaxpknY0U7",
+            stripe_session_id: "cs_test_mock",
             amount_minor: 500,
             currency: "usd",
             purpose: "vault_unlock",
