@@ -33,7 +33,7 @@ const offer: ReleaseOffer = {
   available: true,
   rightsApproved: true,
   audioReady: true,
-  format: "MP3",
+  format: "WAV",
   currency: "usd",
   presets: [500],
   defaultMinor: 500,
@@ -72,6 +72,21 @@ it("matches every release to a local offer and keeps production closed", () => {
     expect(musicItem(item?.itemId)?.title).toBe(release.title);
     expect(item?.presets).toEqual([100, 500, 1000]);
     expect(eligibleOffer(release.id, item)).toBe(true);
+    const live = releaseOffer(release.id, "live");
+    if (release.id === "cafe") {
+      expect(eligibleOffer(release.id, live)).toBe(true);
+      expect(live).toMatchObject({
+        format: "WAV",
+        currency: "usd",
+        presets: [100, 500, 1000],
+        defaultMinor: 500,
+        custom: { minMinor: 100 },
+      });
+      expect(wavMasterBytes.cafe).toBe(28_282_386);
+    } else {
+      expect(live).toBeUndefined();
+      expect(item?.format).toBe("MP3");
+    }
     vi.stubEnv("DEV", false);
     expect(show(release.id).container.childElementCount).toBe(0);
     vi.stubEnv("DEV", true);
@@ -90,9 +105,10 @@ it("shows only an explicitly approved production release without a test label", 
   const bytes = wavMasterBytes.cafe;
   try {
     runtime.commerceEnabled = true;
+    delete liveApprovals.cafe;
     wavMasterBytes.cafe = 2048;
     expect(releaseOffer("cafe", "live")).toBeUndefined();
-    expect(eligibleOffer("cafe", offer)).toBe(false);
+    expect(eligibleOffer("cafe", { ...offer, format: "MP3" })).toBe(false);
     liveApprovals.cafe = {
       available: true,
       rightsApproved: false,
