@@ -59,13 +59,15 @@ export const liveApprovals: Partial<
     keyof typeof catalog.releaseTitles,
     Pick<ReleaseOffer, "available" | "rightsApproved" | "audioReady">
   >
-> = {};
+> = {
+  cafe: { available: true, rightsApproved: true, audioReady: true },
+};
 
 // Pin the reviewed WAV size independently of sale approval. Keep this binding
 // after closing a sale so past purchases still resolve to the same format.
 export const wavMasterBytes: Partial<
   Record<keyof typeof catalog.releaseTitles, number>
-> = {};
+> = { cafe: 28_282_386 };
 
 const items = Object.entries(catalog.releaseTitles).map(
   ([releaseId, title]) => ({
