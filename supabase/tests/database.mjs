@@ -1166,6 +1166,31 @@ assert.equal(
 console.log(
   "PASS: Studio account grants, capped AI reservation, and cleared association on changed permalink.",
 );
+// Live admission must not relax tip pricing or accept the wrong merchant.
+const musicAttempt = (amount, account, purpose = "music_download") =>
+  db.query(
+    `insert into checkout_attempts(id,artist_id,fan_id,purpose,item_slug,amount_minor,currency,payment_mode,stripe_account_id,transaction_locale,music_retry_hash)
+    values($1,$2,$3,$4,$5,$6,'usd','live',$7,'es',repeat('b',64))`,
+    [
+      crypto.randomUUID(),
+      artist,
+      fan,
+      purpose,
+      purpose === "tip" ? null : "music-cafe",
+      amount,
+      account,
+    ],
+  );
+const liveMerchant = "acct_1UU9EdFU4mYiUHZF";
+await assert.rejects(musicAttempt(99, liveMerchant), /amount_minor_check/);
+await assert.rejects(
+  musicAttempt(100, liveMerchant, "tip"),
+  /amount_minor_check/,
+);
+await assert.rejects(musicAttempt(100, "acct_wrong"), /checkout_product/);
+await musicAttempt(100, liveMerchant);
+await musicAttempt(125050, liveMerchant);
+
 // Each completed music purchase independently authorizes its own item.
 for (const [index, item] of [
   "music-cafe",

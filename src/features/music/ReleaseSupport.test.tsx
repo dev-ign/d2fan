@@ -9,7 +9,9 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import {
   eligibleOffer,
-  testOffers,
+  releaseOffer,
+  musicItem,
+  liveApprovals,
   type ReleaseOffer,
 } from "../../../supabase/shared/release-commerce";
 import { LocaleContext, type Locale } from "../../app/localeContext";
@@ -63,10 +65,11 @@ function show(id: string, locale: Locale = "en", compact = false) {
 
 it("matches every release to a local offer and keeps production closed", () => {
   vi.stubEnv("MODE", "development");
-  expect(testOffers).toHaveLength(releases.length);
+  expect(new Set(releases.map((r) => r.id)).size).toBe(releases.length);
   for (const release of releases) {
-    const item = testOffers.find((o) => o.releaseId === release.id);
-    expect(item?.title).toBe(release.title);
+    const item = releaseOffer(release.id, "test");
+    expect(musicItem(item?.itemId)?.title).toBe(release.title);
+    expect(item?.presets).toEqual([100, 500, 1000]);
     expect(eligibleOffer(release.id, item)).toBe(true);
     vi.stubEnv("DEV", false);
     expect(show(release.id).container.childElementCount).toBe(0);
@@ -74,6 +77,32 @@ it("matches every release to a local offer and keeps production closed", () => {
     const view = show(release.id, "en", true);
     expect(view.getByText("Support my journey")).toBeTruthy();
     view.unmount();
+  }
+});
+
+it("shows only an explicitly approved production release without a test label", async () => {
+  vi.stubEnv("PROD", true);
+  vi.stubEnv("DEV", false);
+  const { runtime } = await import("../../config/runtime");
+  const enabled = runtime.commerceEnabled;
+  const original = liveApprovals.cafe;
+  try {
+    runtime.commerceEnabled = true;
+    liveApprovals.cafe = {
+      available: true,
+      rightsApproved: false,
+      audioReady: true,
+    };
+    expect(show("cafe").container.childElementCount).toBe(0);
+    liveApprovals.cafe.rightsApproved = true;
+    show("cafe", "en", true);
+    fireEvent.click(screen.getByText("Support my journey"));
+    expect(screen.queryByText("Stripe test mode")).toBeNull();
+    expect(screen.getByText("Continue to Stripe")).toBeTruthy();
+  } finally {
+    runtime.commerceEnabled = enabled;
+    if (original) liveApprovals.cafe = original;
+    else delete liveApprovals.cafe;
   }
 });
 
@@ -97,15 +126,15 @@ it("validates custom USD and delivery email in Spanish without submitting anythi
   const action = screen.getByRole<HTMLButtonElement>("button", {
     name: /Apoya y descarga/,
   });
-  for (const value of ["4,99", "100,01", "5e1", "6.001", ""]) {
+  for (const value of ["0,99", "1000000", "5e1", "6.001", ""]) {
     fireEvent.change(custom, { target: { value } });
     expect(action.disabled).toBe(true);
   }
-  fireEvent.change(custom, { target: { value: "12,50" } });
+  fireEvent.change(custom, { target: { value: "1250,50" } });
   fireEvent.click(action);
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByText("SayYouLuvMe")).toBeTruthy();
-  expect(dialog.getByText("US$12,50")).toBeTruthy();
+  expect(dialog.getByText("US$1250,50")).toBeTruthy();
   const submit = dialog.getByRole("button", { name: "Simular pago seguro" });
   fireEvent.click(submit);
   expect(dialog.getByRole("alert")).toBeTruthy();
@@ -129,7 +158,7 @@ it("opens the selected song with fresh pricing from Music", () => {
   const first = show("cafe", "en", true);
   fireEvent.click(screen.getByText("Support my journey"));
   expect(screen.getByText("High-quality audio file")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "US$20" }));
+  fireEvent.click(screen.getByRole("button", { name: "US$1" }));
   first.rerender(
     <LocaleContext.Provider value={{ locale: "en", setLocale: vi.fn() }}>
       <ReleaseSupport

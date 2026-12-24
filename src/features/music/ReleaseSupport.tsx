@@ -3,7 +3,7 @@ import { checkoutService } from "../../services/fan";
 import { Heart, ArrowDownToLine, LockKeyhole } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
-  testOffers,
+  releaseOffer,
   eligibleOffer,
   type ReleaseOffer,
 } from "../../../supabase/shared/release-commerce";
@@ -33,18 +33,21 @@ export function ReleaseSupport({
   compact?: boolean;
 }) {
   const mode = import.meta.env.MODE;
+  const live = import.meta.env.PROD && runtime.commerceEnabled;
   const checkout =
-    mode === "commerce-checkout" &&
-    runtime.commerceEnabled &&
-    !runtime.paymentTestApi;
+    live ||
+    (mode === "commerce-checkout" &&
+      runtime.commerceEnabled &&
+      !runtime.paymentTestApi);
   if (
-    !import.meta.env.DEV ||
-    import.meta.env.VITE_VERCEL_ENV ||
-    !["localhost", "127.0.0.1"].includes(location.hostname) ||
-    (!checkout && !Object.hasOwn(outcomes, mode))
+    !live &&
+    (!import.meta.env.DEV ||
+      import.meta.env.VITE_VERCEL_ENV ||
+      !["localhost", "127.0.0.1"].includes(location.hostname) ||
+      (!checkout && !Object.hasOwn(outcomes, mode)))
   )
     return null;
-  const offer = testOffers.find((item) => item.releaseId === release.id);
+  const offer = releaseOffer(release.id, live ? "live" : "test");
   if (!offer || !eligibleOffer(release.id, offer)) return null;
   return (
     <MusicOffer
@@ -162,7 +165,6 @@ function MusicOffer({
             ? copy.preview
             : text(copy.range, {
                 min: money(range.minMinor),
-                max: money(range.maxMinor),
               })}
         </p>
       )}
@@ -206,7 +208,11 @@ function MusicOffer({
       )}
       {stage !== "closed" && (
         <Dialog title={copy.review} onClose={close} className="music-order">
-          <p className="music-demo">{outcome ? copy.preview : copy.sandbox}</p>
+          {!import.meta.env.PROD && (
+            <p className="music-demo">
+              {outcome ? copy.preview : copy.sandbox}
+            </p>
+          )}
           <h2>{stage === "success" ? copy.success : copy.review}</h2>
           <div className="music-track">
             <img src={release.coverArt} width="72" height="72" alt="" />

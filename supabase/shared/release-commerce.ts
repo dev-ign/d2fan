@@ -50,24 +50,50 @@ export function eligibleOffer(releaseId: string, offer?: ReleaseOffer) {
   );
 }
 
-// Synthetic readiness only. No catalog release has production admission.
-export const testOffers = Object.entries(catalog.releaseTitles).map(
-  ([releaseId, title]): ReleaseOffer & { title: string } => ({
-    purpose: "music_download",
+// Explicit per-release approval only after rights, price and private file review.
+// Existing purchases use the catalog identity even when a sale is closed.
+export const liveApprovals: Partial<
+  Record<
+    keyof typeof catalog.releaseTitles,
+    Pick<ReleaseOffer, "available" | "rightsApproved" | "audioReady">
+  >
+> = {};
+
+const items = Object.entries(catalog.releaseTitles).map(
+  ([releaseId, title]) => ({
     releaseId,
     title,
     itemId: `music-${releaseId}`,
-    available: true,
-    rightsApproved: true,
-    audioReady: true,
-    format: "MP3",
-    currency: "usd",
-    presets: [500, 1000, 2000],
-    defaultMinor: 500,
-    custom: { minMinor: 500, maxMinor: 10000 },
   }),
 );
 
 export function musicItem(itemId: unknown) {
-  return testOffers.find((offer) => offer.itemId === itemId);
+  return items.find((item) => item.itemId === itemId);
+}
+
+// Stripe PaymentIntent amount precision. No additional artist-defined ceiling.
+export const musicRange = { minMinor: 100, maxMinor: 99_999_999 };
+
+export function releaseOffer(
+  releaseId: string,
+  mode: "test" | "live",
+): ReleaseOffer | undefined {
+  const item = musicItem(`music-${releaseId}`);
+  if (!item) return;
+  const readiness =
+    mode === "test"
+      ? { available: true, rightsApproved: true, audioReady: true }
+      : liveApprovals[releaseId as keyof typeof liveApprovals];
+  if (!readiness) return;
+  return {
+    ...readiness,
+    purpose: "music_download",
+    releaseId,
+    itemId: item.itemId,
+    format: "MP3",
+    currency: "usd",
+    presets: [100, 500, 1000],
+    defaultMinor: 500,
+    custom: musicRange,
+  };
 }
