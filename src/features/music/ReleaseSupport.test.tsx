@@ -12,6 +12,7 @@ import {
   releaseOffer,
   musicItem,
   liveApprovals,
+  wavMasterBytes,
   type ReleaseOffer,
 } from "../../../supabase/shared/release-commerce";
 import { LocaleContext, type Locale } from "../../app/localeContext";
@@ -86,8 +87,12 @@ it("shows only an explicitly approved production release without a test label", 
   const { runtime } = await import("../../config/runtime");
   const enabled = runtime.commerceEnabled;
   const original = liveApprovals.cafe;
+  const bytes = wavMasterBytes.cafe;
   try {
     runtime.commerceEnabled = true;
+    wavMasterBytes.cafe = 2048;
+    expect(releaseOffer("cafe", "live")).toBeUndefined();
+    expect(eligibleOffer("cafe", offer)).toBe(false);
     liveApprovals.cafe = {
       available: true,
       rightsApproved: false,
@@ -95,12 +100,15 @@ it("shows only an explicitly approved production release without a test label", 
     };
     expect(show("cafe").container.childElementCount).toBe(0);
     liveApprovals.cafe.rightsApproved = true;
+    expect(releaseOffer("cafe", "live")?.format).toBe("WAV");
     show("cafe", "en", true);
     fireEvent.click(screen.getByText("Support my journey"));
     expect(screen.queryByText("Stripe test mode")).toBeNull();
     expect(screen.getByText("Continue to Stripe")).toBeTruthy();
   } finally {
     runtime.commerceEnabled = enabled;
+    if (bytes === undefined) delete wavMasterBytes.cafe;
+    else wavMasterBytes.cafe = bytes;
     if (original) liveApprovals.cafe = original;
     else delete liveApprovals.cafe;
   }

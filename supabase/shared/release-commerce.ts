@@ -10,7 +10,7 @@ export interface ReleaseOffer {
   available: boolean;
   rightsApproved: boolean;
   audioReady: boolean;
-  format: "MP3";
+  format: "MP3" | "WAV";
   currency: "usd";
   presets: readonly number[];
   defaultMinor: number;
@@ -18,15 +18,17 @@ export interface ReleaseOffer {
 }
 
 export function eligibleOffer(releaseId: string, offer?: ReleaseOffer) {
+  const item = musicItem(offer?.itemId);
   if (
     !releaseId ||
+    !item ||
     offer?.purpose !== "music_download" ||
     offer.releaseId !== releaseId ||
     offer.itemId !== `music-${releaseId}` ||
     offer.available !== true ||
     offer.rightsApproved !== true ||
     offer.audioReady !== true ||
-    offer.format !== "MP3" ||
+    offer.format !== item.format ||
     offer.currency !== "usd" ||
     !Array.isArray(offer.presets) ||
     !offer.presets.includes(offer.defaultMinor) ||
@@ -59,6 +61,12 @@ export const liveApprovals: Partial<
   >
 > = {};
 
+// Pin the reviewed WAV size independently of sale approval. Keep this binding
+// after closing a sale so past purchases still resolve to the same format.
+export const wavMasterBytes: Partial<
+  Record<keyof typeof catalog.releaseTitles, number>
+> = {};
+
 const items = Object.entries(catalog.releaseTitles).map(
   ([releaseId, title]) => ({
     releaseId,
@@ -68,7 +76,11 @@ const items = Object.entries(catalog.releaseTitles).map(
 );
 
 export function musicItem(itemId: unknown) {
-  return items.find((item) => item.itemId === itemId);
+  const item = items.find((item) => item.itemId === itemId);
+  if (!item) return;
+  const bytes = wavMasterBytes[item.releaseId as keyof typeof wavMasterBytes];
+  if (bytes === undefined) return { ...item, format: "MP3" as const };
+  return { ...item, format: "WAV" as const, bytes };
 }
 
 // Stripe PaymentIntent amount precision. No additional artist-defined ceiling.
@@ -90,7 +102,7 @@ export function releaseOffer(
     purpose: "music_download",
     releaseId,
     itemId: item.itemId,
-    format: "MP3",
+    format: item.format,
     currency: "usd",
     presets: [100, 500, 1000],
     defaultMinor: 500,
