@@ -1,4 +1,4 @@
-import { liveApprovals } from "../shared/release-commerce.ts";
+import { liveApprovals, wavMasterBytes } from "../shared/release-commerce.ts";
 import { authorizePaymentTest } from "../functions/_shared/payment-test.ts";
 import {
   createCheckout,
@@ -36,11 +36,13 @@ function setup() {
 function assert(value: unknown): asserts value {
   if (!value) throw new Error("assertion failed");
 }
-async function denied(fn: () => Promise<unknown>) {
+async function denied(fn: () => Promise<unknown>, reason?: string) {
   let rejected = false;
   try {
     await fn();
-  } catch {
+  } catch (error) {
+    if (reason && (!(error instanceof Error) || error.message !== reason))
+      throw error;
     rejected = true;
   }
   assert(rejected);
@@ -763,7 +765,19 @@ function exerciseMusic(live: boolean) {
       fulfilled = false,
       signed = 0;
     const merchant = attempt.stripe_account_id;
-    const path = "music/music-cafe.mp3";
+    const previousBytes = wavMasterBytes.cafe;
+    if (live) wavMasterBytes.cafe = 2048;
+    else delete wavMasterBytes.cafe;
+    const path = live ? "music/music-cafe.wav" : "music/music-cafe.mp3";
+    const mime = live ? "audio/wav" : "audio/mpeg";
+    const file = {
+      name: path,
+      bucket_id: "vault-private",
+      size: 2048,
+      content_type: mime,
+    };
+    let isPublic = false;
+    let purchaseStatus = "paid";
     Deno.env.set("PRIVATE_FILE_PATHS", JSON.stringify({ "music-cafe": path }));
     Deno.env.set("RATE_LIMIT_SALT", "fixture");
     globalThis.fetch = async (input, init) => {
@@ -771,14 +785,9 @@ function exerciseMusic(live: boolean) {
       const params = url.searchParams;
       switch (url.pathname) {
         case "/storage/v1/bucket/vault-private":
-          return json({ public: false });
+          return json({ public: isPublic });
         case "/storage/v1/object/info/vault-private/" + path:
-          return json({
-            name: path,
-            bucket_id: "vault-private",
-            size: available ? 2048 : 0,
-            content_type: "audio/mpeg",
-          });
+          return json({ ...file, size: available ? file.size : 0 });
         case "/storage/v1/object/sign/vault-private/" + path:
           assert(fulfilled && JSON.parse(String(init?.body)).expiresIn === 300);
           signed++;
@@ -841,6 +850,7 @@ function exerciseMusic(live: boolean) {
             assert(
               params.get("id") === "eq." + purchase &&
                 params.get("purpose") === "eq.music_download" &&
+                params.get("checkout_attempts.status") === "eq.completed" &&
                 params.get("status") === "in.(paid,partially_refunded)",
             );
             assert(
@@ -849,10 +859,11 @@ function exerciseMusic(live: boolean) {
                 params.get("checkout_attempts.payment_mode") ===
                   (live ? "eq.live" : "eq.test"),
             );
+            if (purchaseStatus === "refunded") return json(null);
           }
           return json({
             id: purchase,
-            status: "paid",
+            status: purchaseStatus,
             fan_id: fan,
             purpose: body.purpose,
             vault_item_slug: body.itemSlug,
@@ -913,7 +924,14 @@ function exerciseMusic(live: boolean) {
         await denied(() => createCheckout(req, body));
       }
       available = true;
+      isPublic = true;
+      await denied(() => createCheckout(req, body), "content_unavailable");
+      isPublic = false;
+      file.content_type = live ? "audio/mpeg" : "audio/wav";
+      await denied(() => createCheckout(req, body), "content_unavailable");
+      file.content_type = mime;
       for (const change of [
+        { format: "WAV" },
         { amountMinor: 99 },
         { amountMinor: 100000000 },
         { amountMinor: 500.1 },
@@ -961,19 +979,74 @@ function exerciseMusic(live: boolean) {
       const paid = await status();
       assert(paid.accessToken && !paid.eventId);
       const token = paid.accessToken;
+      for (const invalid of [
+        "invalid",
+        result.statusToken,
+        await grant({ scope: "access", sub: "music:" + purchase, exp: 1 }),
+        await grant({
+          scope: "access",
+          sub: "music:" + purchase,
+          artist: "other",
+        }),
+      ])
+        await denied(
+          () => redeemVault(req, { token: invalid }),
+          "unauthorized",
+        );
       await denied(() =>
         redeemVault(req, { token, itemSlug: "music-sayyouluvme" }),
       );
+      if (live) {
+        Deno.env.set("PRIVATE_FILE_PATHS", "{}");
+        await denied(
+          () => redeemVault(req, { token }),
+          "content_not_configured",
+        );
+        for (const wrong of [
+          "music/music-shorty.wav",
+          "music/music-cafe.mp3",
+          "../music/music-cafe.wav",
+        ]) {
+          Deno.env.set(
+            "PRIVATE_FILE_PATHS",
+            JSON.stringify({ "music-cafe": wrong }),
+          );
+          await denied(
+            () => redeemVault(req, { token }),
+            "content_unavailable",
+          );
+        }
+        Deno.env.set(
+          "PRIVATE_FILE_PATHS",
+          JSON.stringify({ "music-cafe": path }),
+        );
+        file.size--;
+        await denied(() => redeemVault(req, { token }), "content_unavailable");
+        file.size++;
+        file.name = "music/music-shorty.wav";
+        await denied(() => redeemVault(req, { token }), "content_unavailable");
+        file.name = path;
+        file.bucket_id = "public";
+        await denied(() => redeemVault(req, { token }), "content_unavailable");
+        file.bucket_id = "vault-private";
+      }
       assert(
         (await redeemVault(req, { token })).links[0].title === "Café" &&
           signed === 1,
       );
+      purchaseStatus = "partially_refunded";
+      await redeemVault(req, { token });
+      purchaseStatus = "refunded";
+      await denied(() => redeemVault(req, { token }), "unauthorized");
+      assert(!(await status()).accessToken && Number(signed) === 2);
     } finally {
       globalThis.fetch = original;
       setup();
       Deno.env.delete("RATE_LIMIT_SALT");
       if (previous) liveApprovals.cafe = previous;
       else delete liveApprovals.cafe;
+      if (previousBytes === undefined) delete wavMasterBytes.cafe;
+      else wavMasterBytes.cafe = previousBytes;
       if (live)
         for (const key of [
           "EMAIL_DELIVERY_ENABLED",
@@ -990,6 +1063,6 @@ Deno.test(
   exerciseMusic(false),
 );
 Deno.test(
-  "live music requires separate admission and keeps fulfillment after closure",
+  "WAV requires separate admission and keeps paid fulfillment after closure",
   exerciseMusic(true),
 );

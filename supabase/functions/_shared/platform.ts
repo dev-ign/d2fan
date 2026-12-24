@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import catalog from "../../shared/catalog.json" with { type: "json" };
+import { musicItem } from "../../shared/release-commerce.ts";
 import { signToken, verifyToken, digest } from "./security.ts";
 import type { Claims } from "./security.ts";
 export { catalog, digest };
@@ -135,8 +136,11 @@ export async function signedFile(slug: string) {
 // Require an explicit private mapping and a distinct, canonical file per song.
 // Preflight never issues a bearer URL.
 export async function musicPath(item: string) {
+  const song = musicItem(item);
+  if (!song) throw new Error("content_unavailable");
   const path = privatePath(item);
-  if (path !== `music/${item}.mp3`) throw new Error("content_unavailable");
+  if (path !== `music/${item}.${song.format.toLowerCase()}`)
+    throw new Error("content_unavailable");
   const storage = db().storage;
   const bucket = await storage.getBucket("vault-private");
   if (bucket.error || bucket.data?.public !== false)
@@ -146,8 +150,11 @@ export async function musicPath(item: string) {
     error ||
     data?.name !== path ||
     data.bucketId !== "vault-private" ||
-    data.contentType !== "audio/mpeg" ||
-    !(Number(data.size) > 0)
+    data.contentType !== (song.format === "WAV" ? "audio/wav" : "audio/mpeg") ||
+    typeof data.size !== "number" ||
+    !Number.isSafeInteger(data.size) ||
+    data.size <= 0 ||
+    (song.format === "WAV" && (data.size <= 44 || data.size !== song.bytes))
   )
     throw new Error("content_unavailable");
   return path;
