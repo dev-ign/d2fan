@@ -123,3 +123,24 @@ it("blocks payment requests from preview and local builds targeting production, 
     vi.resetModules();
   }
 });
+
+it("accepts the local HTTPS email return origin only for isolated development", async () => {
+  vi.stubEnv("PROD", false);
+  vi.stubEnv("DEV", true);
+  vi.stubEnv("VITE_VERCEL_ENV", "");
+  vi.stubEnv("VITE_SUPABASE_URL", "http://127.0.0.1:54321");
+  try {
+    for (const origin of ["https://localhost:5173", "https://localhost:5174"]) {
+      vi.stubGlobal("location", new URL(origin));
+      vi.resetModules();
+      const { runtime } = await import("../config/runtime");
+      expect(runtime.paymentApi).toBe(
+        origin.endsWith(":5173") ? "http://127.0.0.1:54321/functions/v1" : "",
+      );
+    }
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  }
+});

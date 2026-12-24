@@ -11,8 +11,9 @@ const paymentAllowed = import.meta.env.PROD
     project === targets.productionProject
   : import.meta.env.DEV &&
     !vercelEnvironment &&
-    location.protocol === "http:" &&
-    ["localhost", "127.0.0.1"].includes(location.hostname) &&
+    ((location.protocol === "http:" &&
+      ["localhost", "127.0.0.1"].includes(location.hostname)) ||
+      location.origin === "https://localhost:5173") &&
     targets.localProjects.includes(project);
 
 export const runtime = {
