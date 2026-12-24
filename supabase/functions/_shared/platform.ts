@@ -104,7 +104,7 @@ function storageSigningError(error: unknown): FileSigningError {
   return new FileSigningError("storage_api_failure");
 }
 
-export async function signedFile(slug: string) {
+function privatePath(slug: string) {
   const raw = Deno.env.get("PRIVATE_FILE_PATHS");
   if (!raw)
     throw new FileSigningError(
@@ -126,7 +126,31 @@ export async function signedFile(slug: string) {
     !(paths as Record<string, string>)[slug].trim()
   )
     throw new FileSigningError("missing_mapping", "content_not_configured");
-  return signPrivateObject((paths as Record<string, string>)[slug]);
+  return (paths as Record<string, string>)[slug];
+}
+export async function signedFile(slug: string) {
+  return signPrivateObject(privatePath(slug));
+}
+
+// Require an explicit private mapping and a distinct, canonical file per song.
+// Preflight never issues a bearer URL.
+export async function musicPath(item: string) {
+  const path = privatePath(item);
+  if (path !== `music/${item}.mp3`) throw new Error("content_unavailable");
+  const storage = db().storage;
+  const bucket = await storage.getBucket("vault-private");
+  if (bucket.error || bucket.data?.public !== false)
+    throw new Error("content_unavailable");
+  const { data, error } = await storage.from("vault-private").info(path);
+  if (
+    error ||
+    data?.name !== path ||
+    data.bucketId !== "vault-private" ||
+    data.contentType !== "audio/mpeg" ||
+    !(Number(data.size) > 0)
+  )
+    throw new Error("content_unavailable");
+  return path;
 }
 
 // Callers must supply a private object path from server configuration or an allowlist.

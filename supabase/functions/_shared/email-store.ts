@@ -23,6 +23,7 @@ export interface Purchase {
   amount_minor: number;
   currency: string;
   vault_item_slug: string | null;
+  transactionLocale?: string;
 }
 export interface EmailStore {
   kind(id: string): Promise<string | null>;
@@ -97,7 +98,12 @@ export function emailStore(): EmailStore {
         query = query.eq("id", job.payload.purchaseId);
       const { data, error } = await query;
       if (error) throw new Error("database_unavailable");
-      return data || [];
+      return (data || []).map((row) => ({
+        ...row,
+        transactionLocale: (
+          row.checkout_attempts as unknown as { transaction_locale?: string }
+        )?.transaction_locale,
+      }));
     },
     async reminderEligible(job) {
       const { data: attempt, error } = await db()

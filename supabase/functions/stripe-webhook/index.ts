@@ -1,3 +1,4 @@
+import { musicItem } from "../../shared/release-commerce.ts";
 import Stripe from "npm:stripe@22.0.0";
 import { env, db, catalog, rpc } from "../_shared/platform.ts";
 import {
@@ -32,7 +33,14 @@ async function loadAttempt(id: unknown, config: PaymentContext) {
     throw new Error("payment_mismatch");
   if (
     data.purpose !== "tip" &&
-    (data.purpose !== "vault_unlock" || config.mode !== "test")
+    (config.mode !== "test" ||
+      !(
+        data.purpose === "vault_unlock" ||
+        (data.purpose === "music_download" &&
+          data.fan_id &&
+          musicItem(data.item_slug) &&
+          data.currency === "usd")
+      ))
   )
     throw new Error("payment_mismatch");
   return data;
@@ -44,6 +52,9 @@ function metadataMatches(metadata: Stripe.Metadata | null, attempt: Attempt) {
   return (
     metadata?.artist_id === catalog.artistId &&
     metadata.attempt_id === attempt.id &&
+    (attempt.purpose !== "music_download" ||
+      (metadata.item_slug === attempt.item_slug &&
+        metadata.release_id === musicItem(attempt.item_slug)?.releaseId)) &&
     (metadata.purpose === attempt.purpose ||
       (attempt.payment_mode === null && !metadata.purpose))
   );
@@ -74,6 +85,8 @@ function paidIntent(
 ) {
   const intent = session.payment_intent;
   if (
+    (attempt.purpose === "music_download" &&
+      (session.status !== "complete" || session.payment_status !== "paid")) ||
     !intent ||
     typeof intent === "string" ||
     !stripeModeMatches(intent, config.mode) ||
@@ -125,7 +138,10 @@ export async function stripeWebhook(req: Request) {
         expand: ["payment_intent"],
       });
       const attempt = await loadAttempt(session.metadata?.attempt_id, config);
-      if (!sessionMatches(session, attempt, config))
+      if (
+        session.id !== received.id ||
+        !sessionMatches(session, attempt, config)
+      )
         throw new Error("payment_mismatch");
       if (session.payment_status === "paid") {
         await rpc("fulfill_checkout", {

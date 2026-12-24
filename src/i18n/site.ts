@@ -192,6 +192,36 @@ export const english = {
     whatsapp: "WhatsApp · coming soon",
     custom: "Custom amount (USD)",
   },
+  musicPurchase: {
+    first: "Support my",
+    second: "journey.",
+    message:
+      "Your support helps me continue creating music independently. As a thank you, you’ll receive a high-quality audio file of this song.",
+    compact: "Support my journey",
+    reward: "High-quality audio file",
+    custom: "Other",
+    range: "Use {min}–{max} and up to two decimals.",
+    action: "Support & download",
+    review: "Review your purchase",
+    ready: "Your high-quality audio file is ready to download.",
+    help: "Need help with your download?",
+    preview: "Demo only · No charge, email or download",
+    delivery:
+      "Your receipt and download link go to this address. No mailing list signup.",
+    sandbox: "Stripe test mode",
+    pay: "Continue to Stripe",
+    retry: "Couldn’t open Checkout. Try again with the same details.",
+    unavailable:
+      "Your payment is confirmed. The file is temporarily unavailable. Check again later or request a new link. Please don’t pay again.",
+    checkout: "Simulate secure payment",
+    loading: "Preparing checkout…",
+    pending: "We’re verifying your payment. Please don’t pay again.",
+    success: "Thank you for supporting my journey.",
+    canceled: "Checkout canceled. You can return to the song.",
+    recovery:
+      "Lost your link? Use your purchase email to recover access or contact the artist for help.",
+    back: "Back to the song",
+  },
   supportUI: {
     dialog: "Support the journey",
     tipDialog: "Support the Music",
@@ -521,6 +551,37 @@ export const spanish: SiteMessages = {
     email: "Correo",
     whatsapp: "WhatsApp · próximamente",
     custom: "Otra cantidad (USD)",
+  },
+  musicPurchase: {
+    first: "Apoya mi",
+    second: "camino.",
+    message:
+      "Tu apoyo me ayuda a seguir creando música de forma independiente. Como agradecimiento, recibirás un archivo de audio de alta calidad de esta canción.",
+    compact: "Apoya mi camino",
+    reward: "Archivo de audio de alta calidad",
+    custom: "Otro",
+    range: "Usa entre {min} y {max} y hasta dos decimales.",
+    action: "Apoya y descarga",
+    review: "Revisa tu compra",
+    ready: "Tu archivo de audio de alta calidad está listo para descargar.",
+    help: "¿Necesitas ayuda con tu descarga?",
+    preview: "Simulación · Sin cobros, correos ni descargas",
+    delivery:
+      "Recibirás el comprobante y el enlace de descarga en este correo. No te suscribiremos a ninguna lista.",
+    sandbox: "Modo de prueba de Stripe",
+    pay: "Continuar a Stripe",
+    retry:
+      "No se pudo abrir el pago. Vuelve a intentarlo con los mismos datos.",
+    unavailable:
+      "Tu pago está confirmado. El archivo no está disponible por ahora. Vuelve a consultar más tarde o solicita otro enlace. No vuelvas a pagar.",
+    checkout: "Simular pago seguro",
+    loading: "Preparando el pago…",
+    pending: "Estamos verificando tu pago. No vuelvas a pagar.",
+    success: "Gracias por apoyar mi camino.",
+    canceled: "Pago cancelado. Puedes volver a la canción.",
+    recovery:
+      "¿Perdiste el enlace? Usa el correo de tu compra para recuperar el acceso o contacta al artista.",
+    back: "Volver a la canción",
   },
   supportUI: {
     dialog: "Apoya el camino",

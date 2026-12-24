@@ -1,6 +1,21 @@
 {
   "artistId": "jona-ferreira",
   "currency": "usd",
+  "releaseTitles": {
+    "sayyouluvme": "SayYouLuvMe",
+    "shorty": "Shorty",
+    "accion": "Acción",
+    "darte-nota": "Darte Nota",
+    "contenta": "Contenta",
+    "cafe": "Café",
+    "caramelo": "Caramelo",
+    "viaje-astral": "Viaje Astral",
+    "lalo": "Lalo",
+    "sunday": "Sunday",
+    "fria": "Fria",
+    "me-avisas": "Me Avisas",
+    "12-uvas": "12 Uvas"
+  },
   "releaseCampaigns": {
     "sayyouluvme": "sayyouluvme_2026",
     "shorty": "shorty",

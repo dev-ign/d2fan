@@ -25,6 +25,7 @@ import {
   resolveReleasePublication,
 } from "../../data/releaseMetadata";
 import { StreamingLinks } from "./StreamingLinks";
+import { ReleaseSupport } from "./ReleaseSupport";
 import { ReleaseShare } from "./ReleaseShare";
 
 export function ReleasePage({ serverTime }: { serverTime?: number }) {
@@ -185,6 +186,7 @@ export function ReleasePage({ serverTime }: { serverTime?: number }) {
                 <ArrowDown size={14} aria-hidden="true" />
               </Link>
             </div>
+            {!upcoming && <ReleaseSupport key={release.id} release={release} />}
             <section
               className="release-capture"
               id="release-signup"

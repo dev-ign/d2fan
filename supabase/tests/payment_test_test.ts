@@ -693,3 +693,205 @@ Deno.test(
     }
   },
 );
+
+Deno.test(
+  "music checkout binds the retry, canonical payment and private download to one song",
+  async () => {
+    setup();
+    const original = fetch;
+    const { session, attempt, intent } = guestPaymentFixture();
+    const fan = crypto.randomUUID(),
+      purchase = crypto.randomUUID();
+    const body = {
+      purpose: "music_download",
+      releaseId: "cafe",
+      itemSlug: "music-cafe",
+      currency: "usd",
+      amountMinor: 500,
+      locale: "es",
+      email: "buyer@example.test",
+      requestId: attempt.id,
+      retryToken: crypto.randomUUID(),
+    };
+    const metadata = {
+      ...session.metadata,
+      purpose: body.purpose,
+      item_slug: body.itemSlug,
+      release_id: body.releaseId,
+    };
+    Object.assign(session, {
+      metadata: { ...metadata, fan_id: fan },
+      url: "https://checkout.stripe.com/test",
+    });
+    Object.assign(intent, { metadata });
+    const row: Record<string, unknown> = {
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 3600000).toISOString(),
+      status: "draft",
+      checkout_url: null,
+    };
+    let available = false,
+      created = 0,
+      fulfilled = false,
+      signed = 0;
+    const merchant = attempt.stripe_account_id;
+    const path = "music/music-cafe.mp3";
+    Deno.env.set("PRIVATE_FILE_PATHS", JSON.stringify({ "music-cafe": path }));
+    Deno.env.set("RATE_LIMIT_SALT", "fixture");
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const params = url.searchParams;
+      switch (url.pathname) {
+        case "/storage/v1/bucket/vault-private":
+          return json({ public: false });
+        case "/storage/v1/object/info/vault-private/" + path:
+          return json({
+            name: path,
+            bucket_id: "vault-private",
+            size: available ? 2048 : 0,
+            content_type: "audio/mpeg",
+          });
+        case "/storage/v1/object/sign/vault-private/" + path:
+          assert(fulfilled && JSON.parse(String(init?.body)).expiresIn === 300);
+          signed++;
+          return json({ signedURL: "/object/sign/fixture" });
+        case "/v1/account":
+          return json({ id: merchant });
+        case "/rest/v1/rpc/check_rate":
+          return json(true);
+        case "/rest/v1/fans":
+          return json({ id: fan });
+        case "/rest/v1/checkout_attempts":
+          if (init?.method === "POST" && !row.id)
+            Object.assign(row, JSON.parse(String(init.body)));
+          if (init?.method === "PATCH")
+            Object.assign(row, JSON.parse(String(init.body)));
+          return json(row);
+        case "/rest/v1/fan_events":
+          return json(null);
+        case "/v1/checkout/sessions": {
+          const fields = new URLSearchParams(String(init?.body));
+          assert(
+            fields.get("metadata[release_id]") === "cafe" &&
+              fields.get("payment_intent_data[metadata][item_slug]") ===
+                "music-cafe",
+          );
+          assert(
+            fields.get("locale") === "es" &&
+              fields.get("customer_email") === body.email,
+          );
+          assert(
+            new Headers(init?.headers).get("Idempotency-Key") ===
+              "checkout:" + body.requestId,
+          );
+          created++;
+          return json(session);
+        }
+        case "/v1/checkout/sessions/" + session.id:
+          return json(session);
+        case "/rest/v1/rpc/fulfill_checkout":
+          assert(JSON.parse(String(init?.body)).p_attempt === attempt.id);
+          fulfilled = true;
+          row.status = "completed";
+          return json(purchase);
+        case "/rest/v1/purchases":
+          if (params.has("id")) {
+            assert(
+              params.get("id") === "eq." + purchase &&
+                params.get("purpose") === "eq.music_download" &&
+                params.get("status") === "in.(paid,partially_refunded)",
+            );
+            assert(
+              params.get("checkout_attempts.stripe_account_id") ===
+                "eq." + merchant &&
+                params.get("checkout_attempts.payment_mode") === "eq.test",
+            );
+          }
+          return json({
+            id: purchase,
+            status: "paid",
+            fan_id: fan,
+            purpose: body.purpose,
+            vault_item_slug: body.itemSlug,
+            amount_minor: 500,
+            currency: "usd",
+          });
+        case "/rest/v1/delivery_jobs":
+          return json(null);
+        default:
+          throw new Error("unexpected request");
+      }
+    };
+    const send = async () =>
+      stripeWebhook(
+        await webhookRequest({
+          id: "evt_music",
+          type: "checkout.session.completed",
+          livemode: false,
+          data: { object: session },
+        }),
+      );
+    try {
+      await denied(() => createCheckout(req, body));
+      Deno.env.set("COMMERCE_ENABLED", "true");
+      await denied(() => createCheckout(req, body));
+      available = true;
+      for (const change of [
+        { amountMinor: 499 },
+        { amountMinor: 10001 },
+        { amountMinor: 500.1 },
+        { currency: "eur" },
+        { itemSlug: "music-sayyouluvme" },
+        { releaseId: "shorty" },
+        { operatorTestToken: "x" },
+      ])
+        await denied(() => createCheckout(req, { ...body, ...change }));
+      assert(!row.id);
+      const result = await createCheckout(req, body);
+      assert(
+        (await createCheckout(req, body)).url === result.url && created === 1,
+      );
+      await denied(() =>
+        createCheckout(req, { ...body, retryToken: crypto.randomUUID() }),
+      );
+      assert(
+        row.analytics_consent === false && row.transaction_locale === "es",
+      );
+      const status = () => checkoutStatus(req, { token: result.statusToken });
+      session.payment_status = "unpaid";
+      assert(
+        (await send()).status === 200 &&
+          !fulfilled &&
+          !(await status()).accessToken,
+      );
+      session.payment_status = "paid";
+      metadata.release_id = "sayyouluvme";
+      assert((await send()).status === 503 && !fulfilled);
+      metadata.release_id = "cafe";
+      row.stripe_account_id = "acct_wrong";
+      assert((await send()).status === 503 && !fulfilled);
+      row.stripe_account_id = merchant;
+      available = false;
+      assert(
+        (await send()).status === 200 &&
+          fulfilled &&
+          !(await status()).accessToken,
+      );
+      available = true;
+      const paid = await status();
+      assert(paid.accessToken && !paid.eventId);
+      const token = paid.accessToken;
+      await denied(() =>
+        redeemVault(req, { token, itemSlug: "music-sayyouluvme" }),
+      );
+      assert(
+        (await redeemVault(req, { token })).links[0].title === "Café" &&
+          signed === 1,
+      );
+    } finally {
+      globalThis.fetch = original;
+      setup();
+      Deno.env.delete("RATE_LIMIT_SALT");
+    }
+  },
+);
