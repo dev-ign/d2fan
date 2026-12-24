@@ -1,4 +1,9 @@
-import { eligibleOffer, musicItem } from "../../shared/release-commerce.ts";
+import {
+  eligibleOffer,
+  musicItem,
+  musicRange,
+  releaseOffer,
+} from "../../shared/release-commerce.ts";
 import {
   normalizeEmail,
   boundedAttribution,
@@ -246,19 +251,22 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
   )
     throw new Error("commerce_disabled");
   const config = paymentConfiguration(req);
-  if (!guest && config.mode !== "test") throw new Error("commerce_disabled");
+  if (!guest && !music && config.mode !== "test")
+    throw new Error("commerce_disabled");
 
   let guestHash: string | null = null;
   let fanId: string | null = null;
   let retryHash: string | undefined;
   let buyer: string | undefined;
   if (music) {
+    const offer = song && releaseOffer(song.releaseId, config.mode);
     if (
+      !offer ||
       !song ||
       typeof b.releaseId !== "string" ||
       !Object.hasOwn(catalog.releaseCampaigns, b.releaseId) ||
-      !eligibleOffer(b.releaseId, song) ||
-      b.currency !== song.currency
+      !eligibleOffer(b.releaseId, offer) ||
+      b.currency !== offer.currency
     )
       throw new Error("unavailable_item");
     if (
@@ -282,18 +290,24 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
     )
       throw new Error("invalid_request");
     if (
-      !validAmount(b.amountMinor) ||
+      typeof b.amountMinor !== "number" ||
       !(
-        song.presets.includes(b.amountMinor) ||
-        (song.custom &&
+        offer.presets.includes(b.amountMinor) ||
+        (offer.custom &&
           validAmount(
             b.amountMinor,
-            song.custom.minMinor,
-            song.custom.maxMinor,
+            offer.custom.minMinor,
+            offer.custom.maxMinor,
           ))
       )
     )
       throw new Error("invalid_amount");
+    if (
+      config.mode === "live" &&
+      (!captureEmailConfigured() ||
+        !Deno.env.get("STRIPE_WEBHOOK_SECRET")?.startsWith("whsec_"))
+    )
+      throw new Error("payment_configuration");
     retryHash = await digest(b.retryToken);
     buyer = plainEmail(b.email);
     await musicPath(song.itemId);
@@ -329,7 +343,8 @@ export async function createCheckout(req: Request, b: Record<string, unknown>) {
   )
     throw new Error("unavailable_item");
   const amount = guest || music ? b.amountMinor : item?.priceMinor;
-  if (!validAmount(amount, catalog.support.minMinor, catalog.support.maxMinor))
+  const bounds = music ? musicRange : catalog.support;
+  if (!validAmount(amount, bounds.minMinor, bounds.maxMinor))
     throw new Error("invalid_amount");
 
   const origin = new URL(site());
@@ -583,7 +598,6 @@ export async function checkoutStatus(
     result.status = p.status === "refunded" ? "refunded" : "completed";
     if (a.purpose === "music_download") {
       if (
-        context.mode !== "test" ||
         !a.fan_id ||
         p.fan_id !== a.fan_id ||
         p.purpose !== a.purpose ||
@@ -640,11 +654,7 @@ export async function redeemVault(req: Request, b: Record<string, unknown>) {
     throw new Error("unauthorized");
   if (music) {
     const song = musicItem(p.vault_item_slug);
-    if (
-      !song ||
-      context.mode !== "test" ||
-      Object.keys(b).some((k) => k !== "token")
-    )
+    if (!song || Object.keys(b).some((k) => k !== "token"))
       throw new Error("unauthorized");
     const path = await musicPath(song.itemId);
     return {

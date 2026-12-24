@@ -10,6 +10,7 @@ import {
   verifyStripeAccount,
   type PaymentContext,
 } from "../_shared/payments.ts";
+import { runMessaging } from "../_shared/messaging.ts";
 import { uuid } from "../../shared/validation.ts";
 
 const checkoutEvents = [
@@ -33,14 +34,13 @@ async function loadAttempt(id: unknown, config: PaymentContext) {
     throw new Error("payment_mismatch");
   if (
     data.purpose !== "tip" &&
-    (config.mode !== "test" ||
-      !(
-        data.purpose === "vault_unlock" ||
-        (data.purpose === "music_download" &&
-          data.fan_id &&
-          musicItem(data.item_slug) &&
-          data.currency === "usd")
-      ))
+    !(data.purpose === "vault_unlock" && config.mode === "test") &&
+    !(
+      data.purpose === "music_download" &&
+      data.fan_id &&
+      musicItem(data.item_slug) &&
+      data.currency === "usd"
+    )
   )
     throw new Error("payment_mismatch");
   return data;
@@ -100,6 +100,32 @@ function paidIntent(
   return intent.id;
 }
 
+// No queue sweep. Only the fresh confirmation for this verified purchase can
+// be claimed. The worker rechecks payment status and locks the individual job.
+async function confirmMusicPurchase(purchase: string, fan: string) {
+  if (!uuid(purchase) || Deno.env.get("EMAIL_DELIVERY_ENABLED") !== "true")
+    return;
+  try {
+    const { data: job, error } = await db()
+      .from("delivery_jobs")
+      .select("id")
+      .eq("artist_id", catalog.artistId)
+      .eq("fan_id", fan)
+      .eq("kind", "purchase")
+      .eq("dedupe_key", "purchase:" + purchase)
+      .eq("status", "pending")
+      .eq("attempts", 0)
+      .is("quarantined_at", null)
+      .gte("created_at", new Date(Date.now() - 300_000).toISOString())
+      .maybeSingle();
+    if (error) throw error;
+    if (uuid(job?.id)) await runMessaging({}, job.id);
+  } catch {
+    // A delivery failure must not undo verified fulfillment.
+    console.error("music_confirmation_unavailable");
+  }
+}
+
 export async function stripeWebhook(req: Request) {
   if (req.method !== "POST") return new Response("Use POST", { status: 405 });
   let config: ReturnType<typeof paymentConfiguration>;
@@ -144,7 +170,7 @@ export async function stripeWebhook(req: Request) {
       )
         throw new Error("payment_mismatch");
       if (session.payment_status === "paid") {
-        await rpc("fulfill_checkout", {
+        const purchase = await rpc<string>("fulfill_checkout", {
           p_event: event.id,
           p_type: event.type,
           p_attempt: attempt.id,
@@ -153,6 +179,8 @@ export async function stripeWebhook(req: Request) {
           p_amount: session.amount_total,
           p_currency: session.currency,
         });
+        if (config.mode === "live" && attempt.purpose === "music_download")
+          await confirmMusicPurchase(purchase, attempt.fan_id);
       } else if (
         (event.type === "checkout.session.expired" &&
           session.status === "expired") ||

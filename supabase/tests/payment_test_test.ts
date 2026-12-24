@@ -1,3 +1,4 @@
+import { liveApprovals } from "../shared/release-commerce.ts";
 import { authorizePaymentTest } from "../functions/_shared/payment-test.ts";
 import {
   createCheckout,
@@ -694,12 +695,39 @@ Deno.test(
   },
 );
 
-Deno.test(
-  "music checkout binds the retry, canonical payment and private download to one song",
-  async () => {
+function exerciseMusic(live: boolean) {
+  return async () => {
     setup();
     const original = fetch;
-    const { session, attempt, intent } = guestPaymentFixture();
+    const { session, attempt, intent } = guestPaymentFixture(live);
+    const previous = liveApprovals.cafe;
+    const jobId = crypto.randomUUID();
+    let claims = 0;
+    const site = live ? "https://jonaferreira.com" : "http://localhost:5173";
+    const req = new Request(site, { headers: { origin: site } });
+    if (live) {
+      attempt.stripe_account_id = "acct_1UU9EdFU4mYiUHZF";
+      Deno.env.set("STRIPE_PAYMENT_MODE", "live");
+      Deno.env.set("STRIPE_ACCOUNT_ID", attempt.stripe_account_id);
+      Deno.env.set("STRIPE_SECRET_KEY", "sk_live_fixture");
+      Deno.env.set("PUBLIC_SITE_URL", site);
+      Deno.env.set("SUPABASE_URL", "https://ylpioamwlgunckivzwof.supabase.co");
+      Deno.env.set(
+        "DENO_DEPLOYMENT_ID",
+        "ylpioamwlgunckivzwof_" + crypto.randomUUID() + "_1",
+      );
+      Deno.env.set("EMAIL_DELIVERY_ENABLED", "true");
+      Deno.env.set("EMAIL_PROVIDER_API_KEY", "re_mock");
+      Deno.env.set("EMAIL_FROM_ADDRESS", "music@jonaferreira.com");
+      Deno.env.set("SUPPORT_EMAIL", "support@example.com");
+      delete liveApprovals.cafe;
+    }
+    const amount = live ? 100 : 125050;
+    session.amount_total =
+      intent.amount =
+      intent.amount_received =
+      attempt.amount_minor =
+        amount;
     const fan = crypto.randomUUID(),
       purchase = crypto.randomUUID();
     const body = {
@@ -707,7 +735,7 @@ Deno.test(
       releaseId: "cafe",
       itemSlug: "music-cafe",
       currency: "usd",
-      amountMinor: 500,
+      amountMinor: amount,
       locale: "es",
       email: "buyer@example.test",
       requestId: attempt.id,
@@ -784,6 +812,20 @@ Deno.test(
             new Headers(init?.headers).get("Idempotency-Key") ===
               "checkout:" + body.requestId,
           );
+          assert(
+            fields.get("line_items[0][price_data][unit_amount]") ===
+              String(amount),
+          );
+          assert(
+            fields
+              .get("success_url")
+              ?.startsWith(site + "/?checkout=return#status="),
+          );
+          assert(
+            fields
+              .get("cancel_url")
+              ?.startsWith(site + "/?checkout=cancel#status="),
+          );
           created++;
           return json(session);
         }
@@ -804,7 +846,8 @@ Deno.test(
             assert(
               params.get("checkout_attempts.stripe_account_id") ===
                 "eq." + merchant &&
-                params.get("checkout_attempts.payment_mode") === "eq.test",
+                params.get("checkout_attempts.payment_mode") ===
+                  (live ? "eq.live" : "eq.test"),
             );
           }
           return json({
@@ -813,11 +856,32 @@ Deno.test(
             fan_id: fan,
             purpose: body.purpose,
             vault_item_slug: body.itemSlug,
-            amount_minor: 500,
+            amount_minor: amount,
             currency: "usd",
           });
         case "/rest/v1/delivery_jobs":
+          if (params.get("select") === "id") {
+            assert(
+              live &&
+                fulfilled &&
+                params.get("dedupe_key") === "eq.purchase:" + purchase,
+            );
+            assert(
+              params.get("attempts") === "eq.0" &&
+                params.get("fan_id") === "eq." + fan,
+            );
+            return json({ id: jobId });
+          }
+          if (
+            params.get("select") === "kind" &&
+            params.get("id") === "eq." + jobId
+          )
+            return json({ kind: "purchase" });
           return json(null);
+        case "/rest/v1/rpc/claim_email_jobs":
+          assert(JSON.parse(String(init?.body)).p_job === jobId);
+          claims++;
+          return json([]);
         default:
           throw new Error("unexpected request");
       }
@@ -827,7 +891,7 @@ Deno.test(
         await webhookRequest({
           id: "evt_music",
           type: "checkout.session.completed",
-          livemode: false,
+          livemode: live,
           data: { object: session },
         }),
       );
@@ -835,10 +899,23 @@ Deno.test(
       await denied(() => createCheckout(req, body));
       Deno.env.set("COMMERCE_ENABLED", "true");
       await denied(() => createCheckout(req, body));
+      if (live) {
+        available = true;
+        await denied(() => createCheckout(req, body));
+        liveApprovals.cafe = {
+          available: true,
+          rightsApproved: true,
+          audioReady: false,
+        };
+        await denied(() => createCheckout(req, body));
+        liveApprovals.cafe.audioReady = true;
+        available = false;
+        await denied(() => createCheckout(req, body));
+      }
       available = true;
       for (const change of [
-        { amountMinor: 499 },
-        { amountMinor: 10001 },
+        { amountMinor: 99 },
+        { amountMinor: 100000000 },
         { amountMinor: 500.1 },
         { currency: "eur" },
         { itemSlug: "music-sayyouluvme" },
@@ -858,6 +935,8 @@ Deno.test(
         row.analytics_consent === false && row.transaction_locale === "es",
       );
       const status = () => checkoutStatus(req, { token: result.statusToken });
+      Deno.env.set("COMMERCE_ENABLED", "false");
+      delete liveApprovals.cafe;
       session.payment_status = "unpaid";
       assert(
         (await send()).status === 200 &&
@@ -878,6 +957,7 @@ Deno.test(
           !(await status()).accessToken,
       );
       available = true;
+      assert(claims === (live ? 1 : 0));
       const paid = await status();
       assert(paid.accessToken && !paid.eventId);
       const token = paid.accessToken;
@@ -892,6 +972,24 @@ Deno.test(
       globalThis.fetch = original;
       setup();
       Deno.env.delete("RATE_LIMIT_SALT");
+      if (previous) liveApprovals.cafe = previous;
+      else delete liveApprovals.cafe;
+      if (live)
+        for (const key of [
+          "EMAIL_DELIVERY_ENABLED",
+          "EMAIL_PROVIDER_API_KEY",
+          "EMAIL_FROM_ADDRESS",
+          "SUPPORT_EMAIL",
+        ])
+          Deno.env.delete(key);
     }
-  },
+  };
+}
+Deno.test(
+  "music checkout binds the retry, canonical payment and private download to one song",
+  exerciseMusic(false),
+);
+Deno.test(
+  "live music requires separate admission and keeps fulfillment after closure",
+  exerciseMusic(true),
 );
