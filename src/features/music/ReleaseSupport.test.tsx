@@ -9,6 +9,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import {
   eligibleOffer,
+  testOffers,
   type ReleaseOffer,
 } from "../../../supabase/shared/release-commerce";
 import { LocaleContext, type Locale } from "../../app/localeContext";
@@ -60,12 +61,24 @@ function show(id: string, locale: Locale = "en", compact = false) {
   );
 }
 
-it("keeps production closed and reviews configured songs in development", () => {
+it("matches every release to a local offer and keeps production closed", () => {
   vi.stubEnv("MODE", "development");
-  vi.stubEnv("DEV", false);
-  expect(show("cafe").container.childElementCount).toBe(0);
-  vi.stubEnv("DEV", true);
-  expect(show("shorty").container.childElementCount).toBe(0);
+  expect(testOffers).toHaveLength(releases.length);
+  for (const release of releases) {
+    const item = testOffers.find((o) => o.releaseId === release.id);
+    expect(item?.title).toBe(release.title);
+    expect(eligibleOffer(release.id, item)).toBe(true);
+    vi.stubEnv("DEV", false);
+    expect(show(release.id).container.childElementCount).toBe(0);
+    vi.stubEnv("DEV", true);
+    const view = show(release.id, "en", true);
+    expect(view.getByText("Support my journey")).toBeTruthy();
+    view.unmount();
+  }
+});
+
+it("reviews a configured song in development", () => {
+  vi.stubEnv("MODE", "development");
   show("cafe");
   fireEvent.click(screen.getByRole("button", { name: "US$10" }));
   fireEvent.click(screen.getByRole("button", { name: "Support & download" }));
@@ -117,10 +130,17 @@ it("opens the selected song with fresh pricing from Music", () => {
   fireEvent.click(screen.getByText("Support my journey"));
   expect(screen.getByText("High-quality audio file")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "US$20" }));
-  first.unmount();
-  show("sayyouluvme", "en", true);
+  first.rerender(
+    <LocaleContext.Provider value={{ locale: "en", setLocale: vi.fn() }}>
+      <ReleaseSupport
+        compact
+        release={releases.find((r) => r.id === "shorty")!}
+      />
+    </LocaleContext.Provider>,
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(screen.getByText("Support my journey"));
-  expect(screen.getByText("SayYouLuvMe")).toBeTruthy();
+  expect(screen.getByText("Shorty")).toBeTruthy();
   expect(
     screen.getByRole("button", { name: "US$5", pressed: true }),
   ).toBeTruthy();

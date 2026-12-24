@@ -1,3 +1,4 @@
+import catalog from "./catalog.json" with { type: "json" };
 import { validAmount } from "./validation.ts";
 
 // Public display contract only. The item ID is also the lookup key for the
@@ -50,23 +51,22 @@ export function eligibleOffer(releaseId: string, offer?: ReleaseOffer) {
 }
 
 // Synthetic readiness only. No catalog release has production admission.
-export const testOffers: (ReleaseOffer & { title: string })[] = [
-  "cafe",
-  "sayyouluvme",
-].map((releaseId) => ({
-  purpose: "music_download",
-  releaseId,
-  title: releaseId === "cafe" ? "Café" : "SayYouLuvMe",
-  itemId: `music-${releaseId}`,
-  available: true,
-  rightsApproved: true,
-  audioReady: true,
-  format: "MP3",
-  currency: "usd",
-  presets: [500, 1000, 2000],
-  defaultMinor: 500,
-  custom: { minMinor: 500, maxMinor: 10000 },
-}));
+export const testOffers = Object.entries(catalog.releaseTitles).map(
+  ([releaseId, title]): ReleaseOffer & { title: string } => ({
+    purpose: "music_download",
+    releaseId,
+    title,
+    itemId: `music-${releaseId}`,
+    available: true,
+    rightsApproved: true,
+    audioReady: true,
+    format: "MP3",
+    currency: "usd",
+    presets: [500, 1000, 2000],
+    defaultMinor: 500,
+    custom: { minMinor: 500, maxMinor: 10000 },
+  }),
+);
 
 export function musicItem(itemId: unknown) {
   return testOffers.find((offer) => offer.itemId === itemId);
