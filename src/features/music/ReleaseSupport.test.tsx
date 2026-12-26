@@ -64,16 +64,19 @@ function show(id: string, locale: Locale = "en", compact = false) {
   );
 }
 
-it("matches every release to a local offer and keeps production closed", () => {
+it("admits the twelve approved WAVs and keeps 12 Uvas closed", () => {
   vi.stubEnv("MODE", "development");
   expect(new Set(releases.map((r) => r.id)).size).toBe(releases.length);
+  expect(Object.keys(liveApprovals)).toHaveLength(12);
+  expect(Object.keys(wavMasterBytes)).toHaveLength(12);
+  expect(wavMasterBytes.cafe).toBe(28_282_386);
   for (const release of releases) {
     const item = releaseOffer(release.id, "test");
     expect(musicItem(item?.itemId)?.title).toBe(release.title);
     expect(item?.presets).toEqual([100, 500, 1000]);
     expect(eligibleOffer(release.id, item)).toBe(true);
     const live = releaseOffer(release.id, "live");
-    if (release.id === "cafe") {
+    if (release.id !== "12-uvas") {
       expect(eligibleOffer(release.id, live)).toBe(true);
       expect(live).toMatchObject({
         format: "WAV",
@@ -82,7 +85,10 @@ it("matches every release to a local offer and keeps production closed", () => {
         defaultMinor: 500,
         custom: { minMinor: 100 },
       });
-      expect(wavMasterBytes.cafe).toBe(28_282_386);
+      expect(item?.format).toBe("WAV");
+      expect(
+        wavMasterBytes[release.id as keyof typeof wavMasterBytes],
+      ).toBeGreaterThan(44);
     } else {
       expect(live).toBeUndefined();
       expect(item?.format).toBe("MP3");
