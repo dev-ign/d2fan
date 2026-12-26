@@ -72,6 +72,7 @@ export const liveApprovals: Partial<
   sunday: { available: true, rightsApproved: true, audioReady: true },
   fria: { available: true, rightsApproved: true, audioReady: true },
   "me-avisas": { available: true, rightsApproved: true, audioReady: true },
+  "12-uvas": { available: true, rightsApproved: true, audioReady: true },
 };
 
 // Pin the reviewed WAV size independently of sale approval. Keep this binding
@@ -91,6 +92,7 @@ export const wavMasterBytes: Partial<
   sunday: 30_033_772,
   fria: 26_463_920,
   "me-avisas": 22_420_364,
+  "12-uvas": 47_842_776,
 };
 
 const items = Object.entries(catalog.releaseTitles).map(
