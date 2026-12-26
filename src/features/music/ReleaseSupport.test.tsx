@@ -97,7 +97,9 @@ it("admits the twelve approved WAVs and keeps 12 Uvas closed", () => {
     expect(show(release.id).container.childElementCount).toBe(0);
     vi.stubEnv("DEV", true);
     const view = show(release.id, "en", true);
-    expect(view.getByText("Support my journey")).toBeTruthy();
+    if (release.id === "12-uvas")
+      expect(view.container.childElementCount).toBe(0);
+    else expect(view.getByText("Support my journey")).toBeTruthy();
     view.unmount();
   }
 });
@@ -204,3 +206,88 @@ it("opens the selected song with fresh pricing from Music", () => {
     screen.getByRole("button", { name: "US$5", pressed: true }),
   ).toBeTruthy();
 });
+
+it.each(["opened", "blocked", "closed", "unsafe"] as const)(
+  "handles %s checkout tabs without duplicate sessions",
+  async (scenario) => {
+    vi.stubEnv("MODE", "commerce-checkout");
+    const { runtime } = await import("../../config/runtime");
+    const { checkoutService } = await import("../../services/fan");
+    const enabled = runtime.commerceEnabled;
+    const replace = vi.fn();
+    const tab = {
+      opener: window,
+      document: document.implementation.createHTMLDocument(),
+      closed: false,
+      close: vi.fn(),
+      location: { replace },
+    };
+    const open = vi
+      .spyOn(window, "open")
+      .mockReturnValue(
+        scenario === "blocked" ? null : (tab as unknown as Window),
+      );
+    const url =
+      scenario === "unsafe"
+        ? "https://checkout.stripe.com.example.org/test"
+        : "https://checkout.stripe.com/test";
+    type Result = Awaited<ReturnType<typeof checkoutService.create>>;
+    let resolve!: (result: Result) => void;
+    const response = new Promise<Result>((done) => {
+      resolve = done;
+    });
+    const create = vi
+      .spyOn(checkoutService, "create")
+      .mockReturnValue(response);
+    try {
+      runtime.commerceEnabled = true;
+      show("shorty", "en", true);
+      fireEvent.click(screen.getByText("Support my journey"));
+      fireEvent.change(screen.getByRole("textbox", { name: /email/i }), {
+        target: { value: "fan@example.test" },
+      });
+      const submit = screen.getByRole("button", { name: /Continue to Stripe/ });
+      fireEvent.click(submit);
+      fireEvent.submit(submit.closest("form")!);
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(open.mock.invocationCallOrder[0]).toBeLessThan(
+        create.mock.invocationCallOrder[0],
+      );
+      if (scenario !== "blocked") expect(tab.opener).toBeNull();
+      tab.closed = scenario === "closed";
+      await act(async () =>
+        resolve({
+          success: true,
+          data: {
+            url,
+            attemptId: "mock",
+            statusToken: "mock",
+            eventId: "mock",
+          },
+        }),
+      );
+      if (scenario === "opened") {
+        expect(replace).toHaveBeenCalledWith(url);
+        expect(screen.queryByRole("dialog")).toBeNull();
+      } else {
+        expect(replace).not.toHaveBeenCalled();
+        if (scenario === "unsafe") {
+          expect(tab.close).toHaveBeenCalled();
+          expect(screen.getByRole("alert").textContent).toContain("Try again");
+          expect(screen.queryByRole("link")).toBeNull();
+        } else {
+          const link = screen.getByRole("link", {
+            name: "Open Stripe Checkout",
+          });
+          expect(link.getAttribute("href")).toBe(url);
+          expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+        }
+      }
+    } finally {
+      runtime.commerceEnabled = enabled;
+      open.mockRestore();
+      create.mockRestore();
+    }
+  },
+);

@@ -58,6 +58,7 @@ export const english = {
     second: "MUSIC.",
     listen: "Listen on",
     releasePage: "Release page",
+    openRelease: "Open {title}",
     artwork: "Release artwork carousel",
     previous: "Previous release",
     next: "Next release",
@@ -210,6 +211,10 @@ export const english = {
       "Your receipt and download link go to this address. No mailing list signup.",
     sandbox: "Stripe test mode",
     pay: "Continue to Stripe",
+    newTab: "Opens in a new tab",
+    blocked:
+      "The checkout tab didn’t open. Use this link to continue with your selected amount.",
+    openStripe: "Open Stripe Checkout",
     retry: "Couldn’t open Checkout. Try again with the same details.",
     unavailable:
       "Your payment is confirmed. The file is temporarily unavailable. Check again later or request a new link. Please don’t pay again.",
@@ -417,6 +422,7 @@ export const spanish: SiteMessages = {
     second: "MÚSICA.",
     listen: "Escuchar en",
     releasePage: "Ver lanzamiento",
+    openRelease: "Abrir {title}",
     artwork: "Carrusel de portadas",
     previous: "Lanzamiento anterior",
     next: "Siguiente lanzamiento",
@@ -570,6 +576,10 @@ export const spanish: SiteMessages = {
       "Recibirás el comprobante y el enlace de descarga en este correo. No te suscribiremos a ninguna lista.",
     sandbox: "Modo de prueba de Stripe",
     pay: "Continuar a Stripe",
+    newTab: "Se abre en otra pestaña",
+    blocked:
+      "No se abrió la pestaña de pago. Usa este enlace para continuar con el monto elegido.",
+    openStripe: "Abrir pago en Stripe",
     retry:
       "No se pudo abrir el pago. Vuelve a intentarlo con los mismos datos.",
     unavailable:

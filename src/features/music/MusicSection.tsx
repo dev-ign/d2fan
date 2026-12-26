@@ -1,3 +1,4 @@
+import { useArtworkSwipe } from "./useArtworkSwipe";
 import { ReleaseSupport } from "./ReleaseSupport";
 import { useLocale, text, audioError } from "../../hooks/useLocale";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -59,6 +60,7 @@ export function MusicSection({
     return () => observer.disconnect();
   }, [index]);
 
+  const swipe = useArtworkSwipe(active?.id, (step) => select(index + step));
   if (!active) return null;
   const previous = releases[index === 0 ? releases.length - 1 : index - 1];
   const next = releases[(index + 1) % releases.length];
@@ -127,7 +129,11 @@ export function MusicSection({
                 </button>
               )}
               <div>
-                <h3 data-preserve-display-case={active.preserveDisplayCase}>
+                <h3
+                  aria-live="polite"
+                  aria-atomic="true"
+                  data-preserve-display-case={active.preserveDisplayCase}
+                >
                   {active.title}
                 </h3>
                 <p>
@@ -145,14 +151,19 @@ export function MusicSection({
               </p>
             )}
             <div className="release-actions">
-              <StreamingMenu key={active.id} release={active} />
               <ReleaseSupport compact release={active} />
+              <StreamingMenu key={active.id} release={active} />
               <Link className="release-link" to={`/music/${active.slug}`}>
                 {t.music.releasePage} <ArrowRight size={18} />
               </Link>
             </div>
           </div>
-          <div className="artwork-stage reveal" aria-label={t.music.artwork}>
+          <div
+            {...swipe}
+            role="group"
+            className="artwork-stage reveal"
+            aria-label={t.music.artwork}
+          >
             <button
               type="button"
               className="neighbor-art neighbor-art--left"
@@ -162,15 +173,23 @@ export function MusicSection({
               <img
                 src={previous.coverArt}
                 alt=""
+                draggable={false}
                 width="640"
                 height="640"
                 loading="lazy"
               />
             </button>
-            <div className="active-art" key={active.id}>
+            <Link
+              className="active-art"
+              to={`/music/${active.slug}`}
+              draggable={false}
+              aria-label={text(t.music.openRelease, { title: active.title })}
+            >
               <img
+                key={active.id}
                 src={active.coverArt}
                 alt={text(t.common.cover, { title: active.title })}
+                draggable={false}
                 width="640"
                 height="640"
                 loading="lazy"
@@ -187,7 +206,7 @@ export function MusicSection({
                         : t.music.chipPaused}
                 </span>
               )}
-            </div>
+            </Link>
             <button
               type="button"
               className="neighbor-art neighbor-art--right"
@@ -197,6 +216,7 @@ export function MusicSection({
               <img
                 src={next.coverArt}
                 alt=""
+                draggable={false}
                 width="640"
                 height="640"
                 loading="lazy"
