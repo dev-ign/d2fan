@@ -1,3 +1,4 @@
+import { reserveCheckoutTab, stripeDestination } from "./checkoutTab";
 import { runtime } from "../../config/runtime";
 import { checkoutService } from "../../services/fan";
 import { Heart, ArrowDownToLine, LockKeyhole } from "lucide-react";
@@ -47,7 +48,8 @@ export function ReleaseSupport({
       (!checkout && !Object.hasOwn(outcomes, mode)))
   )
     return null;
-  const offer = releaseOffer(release.id, live ? "live" : "test");
+  // Local simulations mirror the public catalog. Payment mode stays server-owned.
+  const offer = releaseOffer(release.id, "live");
   if (!offer || !eligibleOffer(release.id, offer)) return null;
   return (
     <MusicOffer
@@ -86,6 +88,15 @@ function MusicOffer({
     retryToken: string;
   } | null>(null);
   const [checkoutError, setCheckoutError] = useState(false);
+  const [fallback, setFallback] = useState<string | null>(null);
+  const pending = useRef<{ tab: Window | null } | null>(null);
+  useEffect(
+    () => () => {
+      pending.current?.tab?.close();
+      pending.current = null;
+    },
+    [],
+  );
   const [submitting, setSubmitting] = useState(false);
   const backButton = useRef<HTMLButtonElement>(null);
   const [emailError, setEmailError] = useState(false);
@@ -104,7 +115,8 @@ function MusicOffer({
       maximumFractionDigits: 2,
     });
   const close = () => {
-    if (submitting) return;
+    if (pending.current) return;
+    setFallback(null);
     setCheckoutError(false);
     setStage("closed");
     setEmailError(false);
@@ -144,7 +156,9 @@ function MusicOffer({
             className={`amount-button ${preset === null ? "selected" : ""}`}
             aria-label={t.forms.custom}
             aria-invalid={!valid}
-            aria-describedby="price-hint"
+            aria-describedby={
+              (!compact && outcome) || !valid ? "price-hint" : undefined
+            }
             placeholder={copy.custom}
             inputMode="decimal"
             value={custom}
@@ -223,12 +237,27 @@ function MusicOffer({
             </div>
             {valid && minor !== null && <b>{money(minor)}</b>}
           </div>
-          {stage === "review" && (
+          {fallback && (
+            <>
+              <p role="alert">{copy.blocked}</p>
+              <a
+                className="button button--lime support-continue"
+                href={fallback}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={close}
+                ref={(link) => link?.focus()}
+              >
+                {copy.openStripe}
+              </a>
+            </>
+          )}
+          {stage === "review" && !fallback && (
             <form
               noValidate
               onSubmit={async (event) => {
                 event.preventDefault();
-                if (!valid || minor === null || submitting) return;
+                if (!valid || minor === null || pending.current) return;
                 const input =
                   event.currentTarget.querySelector<HTMLInputElement>(
                     'input[type="email"]',
@@ -253,31 +282,47 @@ function MusicOffer({
                     retryToken: crypto.randomUUID(),
                   };
                 const { requestId, retryToken } = retry.current;
+                const attempt = {
+                  tab: reserveCheckoutTab(copy.loading, locale),
+                };
+                pending.current = attempt;
                 setSubmitting(true);
                 setCheckoutError(false);
-                const response = await checkoutService.create({
-                  requestId,
-                  retryToken,
-                  email,
-                  locale,
-                  amountMinor: minor,
-                  purpose: offer.purpose,
-                  itemSlug: offer.itemId,
-                  releaseId: release.id,
-                  currency: offer.currency,
-                });
-                if (
-                  response.success &&
-                  response.data.url.startsWith("https://checkout.stripe.com/")
-                ) {
-                  window.location.assign(response.data.url);
-                  return;
+                try {
+                  const response = await checkoutService.create({
+                    requestId,
+                    retryToken,
+                    email,
+                    locale,
+                    amountMinor: minor,
+                    purpose: offer.purpose,
+                    itemSlug: offer.itemId,
+                    releaseId: release.id,
+                    currency: offer.currency,
+                  });
+                  if (pending.current !== attempt) return;
+                  const url =
+                    response.success && stripeDestination(response.data?.url);
+                  if (!url) throw new Error("Checkout unavailable");
+                  if (attempt.tab && !attempt.tab.closed) {
+                    try {
+                      attempt.tab.location.replace(url);
+                      setStage("closed");
+                      return;
+                    } catch {
+                      attempt.tab.close();
+                    }
+                  }
+                  setFallback(url);
+                } catch {
+                  attempt.tab?.close();
+                  setCheckoutError(true);
+                } finally {
+                  pending.current = null;
+                  setSubmitting(false);
                 }
-                setSubmitting(false);
-                setCheckoutError(true);
               }}
             >
-              {checkoutError && <p role="alert">{copy.retry}</p>}
               <fieldset className="music-fields" disabled={submitting}>
                 {compact && prices}
                 <label className="form-label">
@@ -299,6 +344,7 @@ function MusicOffer({
                 >
                   {emailError ? t.invalid : copy.delivery}
                 </p>
+                {checkoutError && <p role="alert">{copy.retry}</p>}
                 <button
                   type="submit"
                   disabled={!valid}
@@ -310,8 +356,16 @@ function MusicOffer({
                     : submitting
                       ? copy.loading
                       : copy.pay}
+                  {!outcome && !submitting && (
+                    <span className="sr-only"> {copy.newTab}</span>
+                  )}
                 </button>
               </fieldset>
+              {!outcome && (
+                <p className="fine-print checkout-tab-hint" aria-hidden="true">
+                  {copy.newTab}
+                </p>
+              )}
               <details className="fine-print support-refund-policy">
                 <summary>{t.supportUI.refundPolicyTitle}</summary>
                 {t.refund}
@@ -319,6 +373,7 @@ function MusicOffer({
             </form>
           )}
           <div role="status" aria-live="polite">
+            {submitting && <span className="sr-only">{copy.loading}</span>}
             {stage !== "review" && (
               <p>
                 {stage === "failed" || stage === "expired"
