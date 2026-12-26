@@ -704,12 +704,58 @@ export async function recoverAccess(
     .eq("email_normalized", email)
     .maybeSingle();
   if (error) throw new Error("database_unavailable");
-  if (fan)
-    await enqueue(
-      fan.id,
-      "recovery",
-      `recovery:${fan.id}:${Math.floor(Date.now() / 300000)}`,
-    );
+  if (fan) {
+    // Ignore duplicates without recovering an older job ID or retrying a send.
+    const { data: job, error: insertError } = await db()
+      .from("delivery_jobs")
+      .upsert(
+        {
+          artist_id: catalog.artistId,
+          fan_id: fan.id,
+          kind: "recovery",
+          dedupe_key: `recovery:${fan.id}:${Math.floor(Date.now() / 300000)}`,
+          payload: {},
+        },
+        { onConflict: "dedupe_key", ignoreDuplicates: true },
+      )
+      .select("id")
+      .maybeSingle();
+    if (insertError) throw new Error("database_unavailable");
+    if (uuid(job?.id)) {
+      const dispatch = async () => {
+        try {
+          const response = await fetch(
+            `${env("SUPABASE_URL")}/functions/v1/scheduled-messaging`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${env("SCHEDULER_SECRET")}`,
+              },
+              body: JSON.stringify({
+                operation: "dispatch_job",
+                jobId: job.id,
+              }),
+              signal: AbortSignal.timeout(10_000),
+            },
+          );
+          if (!response.ok || !(await response.json()).success) {
+            throw new Error("dispatch_failed");
+          }
+        } catch {
+          console.error("recovery_dispatch_unavailable");
+        }
+      };
+      // Keep provider timing and eligibility out of the public response.
+      const runtime = (
+        globalThis as typeof globalThis & {
+          EdgeRuntime?: { waitUntil(task: Promise<void>): void };
+        }
+      ).EdgeRuntime;
+      if (runtime) runtime.waitUntil(dispatch());
+      else await dispatch();
+    }
+  }
   return {
     delivery: "requested",
     message:
