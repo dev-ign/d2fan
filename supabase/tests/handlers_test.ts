@@ -1243,29 +1243,53 @@ Deno.test(
           recoveryCalls === 0,
       );
       Deno.env.set("EMAIL_DELIVERY_ENABLED", "true");
+      const fresh = crypto.randomUUID();
+      const dispatched: string[] = [];
       let knownFan = true,
         queued = 0;
-      globalThis.fetch = (input) => {
+      globalThis.fetch = (input, init) => {
         const url = String(input);
-        if (url.includes("/rpc/check_rate"))
+        if (url.includes("/rpc/check_rate")) {
           return Promise.resolve(Response.json(true));
-        if (url.includes("/fans"))
+        }
+        if (url.includes("/fans")) {
           return Promise.resolve(
             Response.json(knownFan ? { id: "fan" } : null),
           );
+        }
         if (url.includes("/delivery_jobs")) {
           queued++;
-          return Promise.resolve(Response.json(null));
+          assert(
+            init?.method === "POST" && url.includes("on_conflict=dedupe_key"),
+          );
+          assert(JSON.parse(String(init.body)).kind === "recovery");
+          return Promise.resolve(
+            Response.json(queued === 1 ? [{ id: fresh }] : []),
+          );
+        }
+        if (url.endsWith("/functions/v1/scheduled-messaging")) {
+          const body = JSON.parse(String(init?.body));
+          if (
+            new Headers(init?.headers).get("authorization") ===
+              `Bearer ${secret}` &&
+            body.operation === "dispatch_job"
+          )
+            dispatched.push(body.jobId);
+          return Promise.resolve(Response.json({ success: true }));
         }
         throw new Error("unexpected mocked request");
       };
       const requested = await recoverAccess(req, { email: "fan@example.com" });
+      const duplicate = await recoverAccess(req, { email: "fan@example.com" });
+      assert(JSON.stringify(requested) === JSON.stringify(duplicate));
       knownFan = false;
       const absent = await recoverAccess(req, { email: "unknown@example.com" });
       assert(
         JSON.stringify(requested) === JSON.stringify(absent) &&
           requested.delivery === "requested" &&
-          queued === 1,
+          queued === 2 &&
+          dispatched.length === 1 &&
+          dispatched[0] === fresh,
       );
     } finally {
       globalThis.fetch = original;
