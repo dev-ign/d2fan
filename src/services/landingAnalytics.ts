@@ -13,7 +13,11 @@ export const landingConsentKey = "jona:landingMeasurement";
 const sessionKey = "jona:landingAnalyticsSession:v1";
 type Session = { id: string; entry: LandingPageAttribution };
 export type LandingAction =
-  | { event: "streaming_click"; platform: LandingPagePlatform }
+  | {
+      event: "streaming_click";
+      platform: LandingPagePlatform;
+      eventId?: string;
+    }
   | { event: Exclude<LandingPageEventRequest["event"], "streaming_click"> };
 const referrals = new Map(
   Object.entries({
@@ -107,7 +111,9 @@ export const landingAnalytics = {
       const event: LandingPageEventRequest = {
         ...fields,
         consent: true,
-        eventId: crypto.randomUUID(),
+        eventId:
+          (fields.event === "streaming_click" && fields.eventId) ||
+          crypto.randomUUID(),
         sessionId: id,
         attribution: entry,
       };

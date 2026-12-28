@@ -1,11 +1,28 @@
 import type { AnalyticsEvent } from "../../supabase/shared/contracts";
 import { runtime } from "../config/runtime";
+import type { LandingPagePlatform } from "../../supabase/shared/landing-pages";
 
-export type MetaEvent = Exclude<AnalyticsEvent, "DSPClick"> | "ViewContent";
+export const streamingEvents = {
+  spotify: "SpotifyClick",
+  appleMusic: "AppleMusicClick",
+  youtube: "YouTubeMusicClick",
+  amazonMusic: "AmazonMusicClick",
+  tidal: "TidalClick",
+} as const satisfies Record<LandingPagePlatform, string>;
+
+export type MetaEvent =
+  | Exclude<AnalyticsEvent, "DSPClick">
+  | "ViewContent"
+  | (typeof streamingEvents)[LandingPagePlatform];
 type MetaValue = string | number | string[];
 const methods = {
   PageView: "track",
   ViewContent: "track",
+  SpotifyClick: "trackCustom",
+  AppleMusicClick: "trackCustom",
+  YouTubeMusicClick: "trackCustom",
+  AmazonMusicClick: "trackCustom",
+  TidalClick: "trackCustom",
   Lead: "track",
   InitiateCheckout: "track",
   Purchase: "track",
