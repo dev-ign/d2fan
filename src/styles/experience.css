@@ -1929,21 +1929,65 @@ html[data-experience="home"] {
     text-align: center;
   }
   .release-media {
-    display: contents;
-  }
-  .release-artwork {
+    display: grid;
+    grid-row: 1;
     width: min(54vw, 25svh, 260px);
     margin: 0 auto 16px;
-    grid-row: 1;
+  }
+  .release-artwork {
+    grid-area: 1 / 1;
   }
   .release-identity {
     grid-row: 2;
   }
   .release-preview {
-    margin: 0 0 12px;
+    display: contents;
+  }
+  .preview-action {
+    position: relative;
+    place-self: end;
+    margin: 12px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .preview-icon {
+    box-sizing: border-box;
+    margin: 0;
+    width: 44px;
+    height: 44px;
+    color: white;
+    background: rgb(12 12 14 / 64%);
+    border: 1px solid rgb(255 255 255 / 38%);
+    box-shadow: 0 2px 8px #0003;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+  .preview-action:is(:hover, :focus-visible, :active) .preview-icon {
+    background: rgb(12 12 14 / 82%);
+    border-color: white;
+  }
+  .preview-action:focus-visible {
+    outline: 2px solid white;
+    box-shadow: 0 0 0 5px black;
+  }
+  .preview-action [aria-live] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .release-preview progress,
+  .preview-time {
+    display: none;
+  }
+  .release-preview .preview-error {
+    overflow-wrap: anywhere;
   }
   .stream-links .stream-link {
     min-height: 50px;
+    padding-block: 9px;
   }
   .release-artist {
     font-size: 10px;
@@ -1960,7 +2004,7 @@ html[data-experience="home"] {
       grid-template-columns: 26% minmax(0, 1fr);
       column-gap: 12px;
     }
-    .release-artwork {
+    .release-media {
       width: 100%;
     }
     .release-identity {
@@ -1974,7 +2018,6 @@ html[data-experience="home"] {
     .release-artist {
       margin-bottom: 4px;
     }
-    .release-preview,
     .release-page-copy {
       grid-column: 1 / -1;
     }

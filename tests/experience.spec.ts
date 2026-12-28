@@ -326,7 +326,16 @@ test("SayYouLuvMe is out now with streaming links and a playable preview in both
     .click();
   await expect(page.locator(".preview-action")).toHaveText("Pause preview");
 
+  await expect(page.locator(".release-preview progress")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".release-preview progress")).toBeHidden();
+  await expect(page.locator(".preview-time")).toBeHidden();
+  const cover = (await page.locator(".release-artwork").boundingBox())!;
+  const control = (await page.locator(".preview-action").boundingBox())!;
+  expect(control.width).toBeGreaterThanOrEqual(44);
+  expect(control.height).toBeGreaterThanOrEqual(44);
+  expect(control.x + control.width).toBeCloseTo(cover.x + cover.width - 12);
+  expect(control.y + control.height).toBeCloseTo(cover.y + cover.height - 12);
   await page.locator(".language-trigger").click();
   await page.getByRole("menuitemradio", { name: /ES/ }).click();
   await expect(page.locator(".release-date")).toContainText("Ya disponible");
