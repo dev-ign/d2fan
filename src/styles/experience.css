@@ -1236,10 +1236,29 @@ html[data-experience="home"] {
   border-radius: 50%;
   object-fit: contain;
 }
-.stream-links .stream-link img:last-child {
+.stream-action {
   margin-left: auto;
-  width: 16px;
-  height: 16px;
+  flex: none;
+  padding: 7px 14px;
+  border-radius: 999px;
+  color: var(--ink-0);
+  background: var(--bone-0);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.stream-link:is(:hover, :focus-visible, :active) .stream-action {
+  background: var(--lime-support);
+}
+@media (max-width: 389px) {
+  .stream-links .stream-link {
+    gap: 8px;
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+  .stream-action {
+    padding-inline: 10px;
+  }
 }
 .stream-links .stream-link:is(:hover, :focus-visible) {
   background: var(--ink-3);

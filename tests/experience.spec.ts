@@ -337,7 +337,7 @@ test("SayYouLuvMe is out now with streaming links and a playable preview in both
   const spanishSpotify = spanishLinks.getByRole("link", {
     name: "Escucha SayYouLuvMe en Spotify",
   });
-  await expect(spanishSpotify).toHaveText("Spotify");
+  await expect(spanishSpotify.locator(".stream-action")).toHaveText("Escuchar");
   await expect
     .poll(() =>
       page
@@ -433,7 +433,8 @@ test("the featured catalog and every release page share the same streaming desti
       await expect(item).toHaveAccessibleName(
         `Listen to ${release.title} on ${platformNames[platform]}`,
       );
-      await expect(item).toHaveText(platformNames[platform]);
+      await expect(item.locator("span")).toHaveText(platformNames[platform]);
+      await expect(item.locator(".stream-action")).toHaveText("Play");
       await expect(item).toHaveAttribute(
         "href",
         release.streamingLinks[platform]!,
@@ -501,7 +502,7 @@ test("keyboard focus moves from preview through streaming rows and Enter opens t
     });
     await expect(link).toBeFocused();
     await expect(link).toHaveCSS("outline-style", "solid");
-    await expect(link).toHaveText(platformNames[platform]);
+    await expect(link.locator("span")).toHaveText(platformNames[platform]);
   }
   const [popup] = await Promise.all([
     page.waitForEvent("popup"),

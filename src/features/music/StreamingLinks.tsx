@@ -49,7 +49,13 @@ export function StreamingLink({
         height="22"
       />
       <span>{link.name}</span>
-      <img src="/assets/external.svg" alt="" width="12" height="12" />
+      {onSelect ? (
+        <img src="/assets/external.svg" alt="" width="12" height="12" />
+      ) : (
+        <strong className="stream-action" aria-hidden="true">
+          {t.release.streamAction}
+        </strong>
+      )}
     </a>
   );
 }
