@@ -635,7 +635,11 @@ function TrafficBreakdown({ report }: { report: StudioLandingPagesReport }) {
       <div className="studio-panel-head">
         <div>
           <h2 id="landing-traffic">Traffic sources and campaigns</h2>
-          <p>Campaign tags from the session’s entry page</p>
+          <p>
+            Entry campaign for consented sessions. A session counts once when
+            someone clicks one or more services. Clicks do not confirm playback
+            or a purchase.
+          </p>
         </div>
       </div>
       {report.traffic.length ? (
@@ -654,6 +658,8 @@ function TrafficBreakdown({ report }: { report: StudioLandingPagesReport }) {
                 <th scope="col">Creative</th>
                 {showTerm && <th scope="col">Term</th>}
                 <th scope="col">Page views</th>
+                <th scope="col">Sessions</th>
+                <th scope="col">Sessions with clicks</th>
                 <th scope="col">Streaming clicks</th>
                 <th scope="col">Outbound session rate</th>
               </tr>
@@ -683,6 +689,8 @@ function TrafficBreakdown({ report }: { report: StudioLandingPagesReport }) {
                   <td>{row.content ?? "—"}</td>
                   {showTerm && <td>{row.term ?? "—"}</td>}
                   <td>{count.format(row.views)}</td>
+                  <td>{count.format(row.sessions)}</td>
+                  <td>{count.format(row.clicked_sessions)}</td>
                   <td>{count.format(row.clicks)}</td>
                   <td>{formatRate(sessionRate(row))}</td>
                 </tr>

@@ -326,7 +326,16 @@ test("SayYouLuvMe is out now with streaming links and a playable preview in both
     .click();
   await expect(page.locator(".preview-action")).toHaveText("Pause preview");
 
+  await expect(page.locator(".release-preview progress")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".release-preview progress")).toBeHidden();
+  await expect(page.locator(".preview-time")).toBeHidden();
+  const cover = (await page.locator(".release-artwork").boundingBox())!;
+  const control = (await page.locator(".preview-action").boundingBox())!;
+  expect(control.width).toBeGreaterThanOrEqual(44);
+  expect(control.height).toBeGreaterThanOrEqual(44);
+  expect(control.x + control.width).toBeCloseTo(cover.x + cover.width - 12);
+  expect(control.y + control.height).toBeCloseTo(cover.y + cover.height - 12);
   await page.locator(".language-trigger").click();
   await page.getByRole("menuitemradio", { name: /ES/ }).click();
   await expect(page.locator(".release-date")).toContainText("Ya disponible");
@@ -337,7 +346,7 @@ test("SayYouLuvMe is out now with streaming links and a playable preview in both
   const spanishSpotify = spanishLinks.getByRole("link", {
     name: "Escucha SayYouLuvMe en Spotify",
   });
-  await expect(spanishSpotify).toHaveText("Spotify");
+  await expect(spanishSpotify.locator(".stream-action")).toHaveText("Escuchar");
   await expect
     .poll(() =>
       page
@@ -433,7 +442,8 @@ test("the featured catalog and every release page share the same streaming desti
       await expect(item).toHaveAccessibleName(
         `Listen to ${release.title} on ${platformNames[platform]}`,
       );
-      await expect(item).toHaveText(platformNames[platform]);
+      await expect(item.locator("span")).toHaveText(platformNames[platform]);
+      await expect(item.locator(".stream-action")).toHaveText("Play");
       await expect(item).toHaveAttribute(
         "href",
         release.streamingLinks[platform]!,
@@ -501,7 +511,7 @@ test("keyboard focus moves from preview through streaming rows and Enter opens t
     });
     await expect(link).toBeFocused();
     await expect(link).toHaveCSS("outline-style", "solid");
-    await expect(link).toHaveText(platformNames[platform]);
+    await expect(link.locator("span")).toHaveText(platformNames[platform]);
   }
   const [popup] = await Promise.all([
     page.waitForEvent("popup"),

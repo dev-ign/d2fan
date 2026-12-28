@@ -1,5 +1,5 @@
 import { runtime } from "../config/runtime";
-import { releases } from "../data/content";
+import { artist, releases } from "../data/content";
 import type { MusicRelease } from "../domain/types";
 import type { LandingPagePlatform } from "../../supabase/shared/landing-pages";
 import { api } from "./api";
@@ -8,7 +8,7 @@ import {
   landingConsentKey,
   type LandingAction,
 } from "./landingAnalytics";
-import { metaPixel, type MetaEvent } from "./metaPixel";
+import { metaPixel, streamingEvents, type MetaEvent } from "./metaPixel";
 
 const metaConsentKey = "jona:measurement";
 const contextsKey = "jona:measurementContexts";
@@ -29,7 +29,6 @@ type Page = {
   language: string;
   clickId?: string;
   metaView: boolean;
-  metaReleaseView: boolean;
   firstPartyView: boolean;
 };
 let page: Page | undefined;
@@ -72,7 +71,6 @@ function exposeClickId(current: Page) {
 function revokeMeta() {
   if (metaPixel.revoke() && page) {
     page.metaView = false;
-    page.metaReleaseView = false;
   }
   if (page?.clickId && location.search === `?fbclid=${page.clickId}`)
     replaceQuery("");
@@ -109,8 +107,6 @@ function trackPageViews() {
       const details = { ...(release && releaseDetails(release)), language };
       if (!current.metaView)
         current.metaView = metaPixel.track("PageView", details);
-      if (release && !current.metaReleaseView)
-        current.metaReleaseView = metaPixel.track("ViewContent", details);
     }
   }
   if (release && !current.firstPartyView)
@@ -207,7 +203,6 @@ export const analytics = {
         release,
         language,
         metaView: false,
-        metaReleaseView: false,
         firstPartyView: false,
       };
     }
@@ -257,8 +252,33 @@ export const analytics = {
     return metaPixel.track(event, data, id);
   },
   trackStreaming(release: MusicRelease, platform: LandingPagePlatform) {
-    // Only the first-party click is sent until Intellijend confirms the Meta event.
-    recordLanding(release, { event: "streaming_click", platform });
+    const current = activePage();
+    if (
+      !current ||
+      (current.path !== "/" && current.release?.id !== release.id)
+    )
+      return;
+    if (!runtime.isProductionSite || (!consent && !landingAnalytics.allowed()))
+      return;
+    // One interaction ID ties the two Pixel events to the single landing click.
+    // Home menu clicks are eligible for ads but are not landing-page sessions.
+    const eventId = crypto.randomUUID?.();
+    if (current.release)
+      recordLanding(release, { event: "streaming_click", platform, eventId });
+    if (!consent || !safeMetaQuery()) return;
+    const details = {
+      ...releaseDetails(release),
+      artist: release.artistCredit ?? artist.displayName,
+      platform,
+      placement: current.path === "/" ? "home" : "release_page",
+      language: current.language,
+    };
+    metaPixel.track("ViewContent", details, eventId);
+    metaPixel.track(
+      streamingEvents[platform],
+      details,
+      eventId && eventId + ":" + platform,
+    );
   },
   previewStarted(release: MusicRelease, pathname: string, language: string) {
     if (location.pathname !== pathname) return;

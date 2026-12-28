@@ -76,19 +76,13 @@ it("loads one asynchronous Pixel after Meta consent and deduplicates release vie
       expect.objectContaining({ release_slug: "cafe" }),
       { eventID: expect.any(String) },
     ],
-    [
-      "track",
-      "ViewContent",
-      expect.objectContaining({ content_ids: ["cafe"], content_name: "Café" }),
-      { eventID: expect.any(String) },
-    ],
   ]);
   const script = sdk();
   visit("/music/cafe", "?utm_content=creative", "", "es");
   visit("/music/cafe", "", "#release-signup", "es");
   visit("/music/cafe", "", "#release-signup", "es");
   expect(sdk()).toBe(script);
-  expect(queuedEvents()).toEqual(["PageView", "ViewContent"]);
+  expect(queuedEvents()).toEqual(["PageView"]);
 
   // Simulate an already-loaded SDK to examine commands sent on later routes.
   const calls = vi.fn();
@@ -142,7 +136,7 @@ it("initializes the configured pixel when the Meta SDK is already present but un
     handle.mock.calls
       .filter(([command]) => command === "track")
       .map(([, event]) => event),
-  ).toEqual(["PageView", "ViewContent"]);
+  ).toEqual(["PageView"]);
 });
 
 it("blocks private fragments, missing Pixel configuration and preview environments", async () => {
@@ -169,7 +163,7 @@ it("withdraws Meta consent and drops unsent Pixel events without interrupting li
   visit("/music/cafe", "?fbclid=aa00-bb11_cc22-dd33_ee44-ff55");
   await analytics.setConsent(true);
   const script = sdk();
-  expect(queuedEvents()).toEqual(["PageView", "ViewContent"]);
+  expect(queuedEvents()).toEqual(["PageView"]);
   await analytics.setConsent(false);
   expect(queuedEvents()).toEqual([]);
   expect(queued()).toEqual([["consent", "revoke"]]);
@@ -184,14 +178,14 @@ it("withdraws Meta consent and drops unsent Pixel events without interrupting li
     ["set", "autoConfig", false, runtime.pixelId],
     ["init", runtime.pixelId],
   ]);
-  expect(queuedEvents()).toEqual(["PageView", "ViewContent"]);
+  expect(queuedEvents()).toEqual(["PageView"]);
   script?.dispatchEvent(new Event("error"));
   expect(queued()).toEqual([]);
   expect(analytics.track("MusicPreviewStarted")).toBe(false);
   expect(() => analytics.trackStreaming(cafe, "spotify")).not.toThrow();
 });
 
-it("records consented release events using sanitized tab-entry attribution with no streaming Pixel event", async () => {
+it("records consented release events using sanitized tab-entry attribution independently of Pixel consent", async () => {
   visit(
     "/music/cafe",
     "?utm_source=instagram&utm_campaign=cafe_launch&utm_id=1234567890123456&utm_content=someone%40example.com&access=private",
@@ -241,7 +235,7 @@ it("records consented release events using sanitized tab-entry attribution with 
 
   await analytics.setConsent(true);
   analytics.trackStreaming(cafe, "spotify");
-  expect(queuedEvents()).toEqual(["PageView", "ViewContent"]);
+  expect(queuedEvents()).toEqual(["PageView", "ViewContent", "SpotifyClick"]);
   analytics.setLandingConsent(false);
   analytics.trackStreaming(cafe, "appleMusic");
   completion?.();
@@ -264,4 +258,63 @@ it("cancels a late measurement token when consent was withdrawn during capture",
     runtime.api,
     { keepalive: true },
   );
+});
+
+it("optimizes only outbound taps, linking one landing click to two distinct Pixel events", async () => {
+  const release = releases.find(({ slug }) => slug === "12-uvas")!;
+  const pathname = "/music/12-uvas";
+  history.replaceState(null, "", pathname);
+  analytics.observePage(
+    {
+      pathname,
+      search:
+        "?utm_source=intellijend&utm_medium=paid_social&utm_campaign=12_uvas_nye_2027",
+      hash: "",
+    },
+    release,
+    "es",
+  );
+  analytics.setLandingConsent(true);
+  await analytics.setConsent(true);
+  analytics.previewStarted(release, pathname, "es")?.();
+  for (const name of ["InitiateCheckout", "Purchase", "Lead"] as const)
+    analytics.track(name);
+  expect(queuedEvents()).not.toContain("ViewContent");
+  for (const [platform, custom] of [
+    ["spotify", "SpotifyClick"],
+    ["appleMusic", "AppleMusicClick"],
+    ["youtube", "YouTubeMusicClick"],
+    ["amazonMusic", "AmazonMusicClick"],
+    ["tidal", "TidalClick"],
+  ] as const) {
+    analytics.trackStreaming(release, platform);
+    const payload = vi.mocked(api).mock.calls.at(-1)![1] as { eventId: string };
+    expect(payload).toMatchObject({
+      event: "streaming_click",
+      platform,
+      attribution: { utm_campaign: "12_uvas_nye_2027" },
+    });
+    const details = expect.objectContaining({
+      platform,
+      content_ids: ["12-uvas"],
+      language: "es",
+    });
+    expect(queued().slice(-2)).toEqual([
+      ["track", "ViewContent", details, { eventID: payload.eventId }],
+      [
+        "trackCustom",
+        custom,
+        details,
+        { eventID: payload.eventId + ":" + platform },
+      ],
+    ]);
+  }
+  expect(api).toHaveBeenCalledTimes(8);
+  expect(queuedEvents().filter((name) => name === "ViewContent")).toHaveLength(
+    5,
+  );
+  await analytics.setConsent(false);
+  analytics.trackStreaming(release, "spotify");
+  expect(queuedEvents()).toEqual([]);
+  expect(api).toHaveBeenCalledTimes(9);
 });

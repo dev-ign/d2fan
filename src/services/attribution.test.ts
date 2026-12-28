@@ -83,3 +83,24 @@ test("known untagged releases capture a catalog campaign without accepting URL m
     lastTouch: { release: "cafe", landing_path: "/music/cafe" },
   });
 });
+
+test("12 Uvas retains the Intellijend campaign for checkout after query cleanup", async () => {
+  const { attribution } = await import("./attribution");
+  const path = "/music/12-uvas";
+  history.replaceState(
+    null,
+    "",
+    path +
+      "?utm_source=intellijend&utm_medium=paid_social&utm_campaign=12_uvas_nye_2027&fbclid=private",
+  );
+  attribution();
+  history.replaceState(null, "", path);
+  const touch = {
+    release: "12-uvas",
+    landing_path: path,
+    utm_source: "intellijend",
+    utm_medium: "paid_social",
+    utm_campaign: "12_uvas_nye_2027",
+  };
+  expect(attribution()).toEqual({ firstTouch: touch, lastTouch: touch });
+});

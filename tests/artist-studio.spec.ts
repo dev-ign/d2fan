@@ -235,6 +235,17 @@ test("Artist Studio loads only on its private route and presents scoped owner da
   ).toBeVisible();
   await page.getByLabel("Date range").selectOption("30");
   await expect(page.getByRole("cell", { name: "reel_01" })).toBeVisible();
+  const traffic = page.getByRole("region", { name: "Traffic breakdown table" });
+  await expect(traffic.getByRole("row").last().getByRole("cell")).toHaveText([
+    "paid_social",
+    "cafe",
+    "reel_01",
+    "12",
+    "10",
+    "4",
+    "5",
+    "40%",
+  ]);
   const acquisition = page.getByRole("region", {
     name: "Subscriber acquisition table",
   });

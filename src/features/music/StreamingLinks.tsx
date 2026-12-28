@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type { MusicRelease } from "../../domain/types";
 import { getStreamingLinks } from "../../config/streaming";
 import { text, useLocale } from "../../hooks/useLocale";
@@ -13,8 +14,15 @@ export function StreamingLink({
   onSelect?: () => void;
 }) {
   const { t } = useLocale();
-  function select() {
+  const lastTap = useRef(-Infinity);
+  function select(detail: number) {
     onSelect?.();
+    // Coalesce double taps on this link only. Native navigation always proceeds.
+    if (detail > 0) {
+      const now = performance.now();
+      if (now - lastTap.current < 350) return;
+      lastTap.current = now;
+    }
     analytics.trackStreaming(release, link.platform);
   }
   return (
@@ -34,10 +42,10 @@ export function StreamingLink({
       target="_blank"
       rel="noopener noreferrer"
       onAuxClick={(event) => {
-        if (!event.defaultPrevented && event.button === 1) select();
+        if (!event.defaultPrevented && event.button === 1) select(event.detail);
       }}
       onClick={(event) => {
-        if (!event.defaultPrevented) select();
+        if (!event.defaultPrevented) select(event.detail);
       }}
     >
       <img
@@ -49,7 +57,13 @@ export function StreamingLink({
         height="22"
       />
       <span>{link.name}</span>
-      <img src="/assets/external.svg" alt="" width="12" height="12" />
+      {onSelect ? (
+        <img src="/assets/external.svg" alt="" width="12" height="12" />
+      ) : (
+        <strong className="stream-action" aria-hidden="true">
+          {t.release.streamAction}
+        </strong>
+      )}
     </a>
   );
 }
