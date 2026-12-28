@@ -42,13 +42,14 @@ export function ReleaseSupport({
       !runtime.paymentTestApi);
   if (
     !live &&
+    !runtime.commerceReview &&
     (!import.meta.env.DEV ||
       import.meta.env.VITE_VERCEL_ENV ||
       !["localhost", "127.0.0.1"].includes(location.hostname) ||
       (!checkout && !Object.hasOwn(outcomes, mode)))
   )
     return null;
-  // Local simulations mirror the public catalog. Payment mode stays server-owned.
+  // Simulations use the same eligibility and pricing but never enter checkout.
   const offer = releaseOffer(release.id, "live");
   if (!offer || !eligibleOffer(release.id, offer)) return null;
   return (
@@ -57,7 +58,13 @@ export function ReleaseSupport({
       compact={compact}
       release={release}
       offer={offer}
-      outcome={checkout ? null : outcomes[mode as keyof typeof outcomes]}
+      outcome={
+        runtime.commerceReview
+          ? "success"
+          : checkout
+            ? null
+            : outcomes[mode as keyof typeof outcomes]
+      }
     />
   );
 }
@@ -222,7 +229,7 @@ function MusicOffer({
       )}
       {stage !== "closed" && (
         <Dialog title={copy.review} onClose={close} className="music-order">
-          {!import.meta.env.PROD && (
+          {(outcome || !import.meta.env.PROD) && (
             <p className="music-demo">
               {outcome ? copy.preview : copy.sandbox}
             </p>

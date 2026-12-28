@@ -144,3 +144,37 @@ it("accepts the local HTTPS email return origin only for isolated development", 
     vi.resetModules();
   }
 });
+
+it("limits opt-in commerce simulation to Vercel preview builds with payment APIs closed", async () => {
+  vi.stubEnv("PROD", true);
+  vi.stubEnv("DEV", false);
+  vi.stubEnv("VITE_COMMERCE_ENABLED", "true");
+  vi.stubEnv("VITE_SUPPORT_ENABLED", "true");
+  vi.stubEnv("VITE_SUPABASE_URL", "https://ylpioamwlgunckivzwof.supabase.co");
+  try {
+    for (const [environment, host, query, expected] of [
+      ["preview", "example.vercel.app", "?review=commerce", true],
+      ["preview", "example.vercel.app", "", false],
+      ["preview", "example.vercel.app.invalid", "?review=commerce", false],
+      ["production", "example.vercel.app", "?review=commerce", false],
+      ["production", "jonaferreira.com", "?review=commerce", false],
+    ] as const) {
+      vi.resetModules();
+      vi.stubEnv("VITE_VERCEL_ENV", environment);
+      vi.stubGlobal("location", new URL("https://" + host + "/" + query));
+      const { runtime } = await import("../config/runtime");
+      expect(runtime.commerceReview).toBe(expected);
+      if (host === "jonaferreira.com") {
+        expect(runtime.commerceEnabled).toBe(true);
+      } else {
+        expect(runtime.paymentApi).toBe("");
+        expect(runtime.paymentTestApi).toBe("");
+        expect(runtime.supportEnabled || runtime.commerceEnabled).toBe(false);
+      }
+    }
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  }
+});

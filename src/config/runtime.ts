@@ -17,6 +17,13 @@ const paymentAllowed = import.meta.env.PROD
     targets.localProjects.includes(project);
 
 export const runtime = {
+  // Read once before the router strips query parameters. Never persist review mode.
+  commerceReview:
+    import.meta.env.PROD &&
+    vercelEnvironment === "preview" &&
+    location.hostname.endsWith(".vercel.app") &&
+    !paymentAllowed &&
+    new URLSearchParams(location.search).get("review") === "commerce",
   paymentApi: paymentAllowed ? `${project}/functions/v1` : "",
   laCulturaWallpapers: import.meta.env.VITE_LA_CULTURA_WALLPAPERS === "true",
   supportEnabled:
