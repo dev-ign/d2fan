@@ -40,7 +40,13 @@ test("dragging selects once, neighboring covers select and the active link opens
   await expect(active).toBeVisible();
   await page.locator(".neighbor-art--left").press("Enter");
   await expect(active).toHaveAccessibleName("Open 12 Uvas");
+  await page.getByRole("button", { name: "Support my journey" }).click();
+  await expect(page.locator(".music-track strong")).toHaveText("12 Uvas");
+  await page.keyboard.press("Escape");
   await active.press("Enter");
   await expect(page).toHaveURL(/\/music\/12-uvas$/);
-  await expect(page.locator(".release-support")).toHaveCount(0);
+  await expect(page.locator(".release-support")).toBeVisible();
+  await expect(page.locator(".music-prices [aria-pressed=true]")).toHaveText(
+    "US$5",
+  );
 });

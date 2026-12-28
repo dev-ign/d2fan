@@ -2,7 +2,7 @@
 
 React + TypeScript + Vite, one shared native audio engine, typed local content, and a Supabase Edge Function backend for Phase 1 fan capture and commerce.
 
-The artist site is live at [jonaferreira.com](https://jonaferreira.com). Sprint 2D enabled twelve direct-download releases. Standalone tips remain disabled. Local launch/evidence reports under `docs/` are intentionally ignored by Git and may be absent from a fresh clone; the production reproduction notes below are tracked.
+The artist site is live at [jonaferreira.com](https://jonaferreira.com). Sprint 2G brings all 13 catalog releases into the shared WAV download flow. Standalone tips remain disabled. Local launch/evidence reports under `docs/` are intentionally ignored by Git and may be absent from a fresh clone; the production reproduction notes below are tracked.
 
 ```sh
 nvm install
@@ -74,7 +74,7 @@ Run `npm test -- ReleaseSupport analytics.test AudioProvider` and `npm run test:
 
 ### Release commerce review
 
-Run `npm run dev` and open the printed localhost URL at `/#music` or any `/music/<slug>` page. Local simulations mirror the approved release list. 12 Uvas remains browsable without a purchase action. No keys or backend needed. Select an amount and enter a dummy address to simulate processing and success. Restart with `npm run dev -- --mode commerce-canceled` (or `commerce-failed`, `commerce-expired`) for other outcomes. Only local development on localhost or 127.0.0.1 renders these demos. The email stays in the browser. No Checkout, delivery, download or recovery request occurs.
+Run `npm run dev` and open the printed localhost URL at `/#music` or any `/music/<slug>` page. Local simulations mirror the approved release list. 12 Uvas uses the same support dialog on the carousel and its release page as the other twelve songs. No keys or backend needed. Select an amount and enter a dummy address to simulate processing and success. Restart with `npm run dev -- --mode commerce-canceled` (or `commerce-failed`, `commerce-expired`) for other outcomes. Only local development on localhost or 127.0.0.1 renders these demos. The email stays in the browser. No Checkout, delivery, download or recovery request occurs.
 
 For a new release, add its stable ID, title and campaign to `releaseTitles` and `releaseCampaigns` in `supabase/shared/catalog.json`. Reference that title in the normal release entry in `src/data/content.ts` with matching ID, credits, artwork and links. Both views use the shared `music-<releaseId>` identity. Never reuse IDs. The shared defaults in `supabase/shared/release-commerce.ts` use USD ($5 default, $1/$5/$10 presets, custom from $1 up to Stripe’s amount precision). Fixture flags certify neither rights nor file readiness.
 
