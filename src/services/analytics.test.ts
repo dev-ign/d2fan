@@ -418,10 +418,12 @@ it("applies automatic streaming permission only to future eligible clicks and ne
     visit("/music/cafe");
     analytics.trackStreaming(cafe, "spotify");
     await analytics.loadPolicy();
-    expect(queuedEvents()).toEqual(["PageView"]);
+    expect(window.fbq).toBeUndefined();
     expect(analytics.measurementGrant()).toBeUndefined();
     analytics.trackStreaming(cafe, "tidal");
-    expect(queuedEvents()).toEqual(["PageView", "ViewContent", "TidalClick"]);
+    expect(queuedEvents()).toEqual(["ViewContent", "TidalClick"]);
+    expect(queued().some(([method]) => method === "consent")).toBe(false);
+    expect(localStorage.getItem("jona:measurement")).toBeNull();
     await analytics.setConsent(false);
     await analytics.loadPolicy();
     analytics.trackStreaming(cafe, "spotify");
@@ -454,7 +456,7 @@ it("preserves campaign counts across a blocked Pixel and keeps automatic ads ind
   );
   await analytics.loadPolicy();
   analytics.trackStreaming(release, "spotify");
-  expect(queuedEvents()).toEqual(["PageView", "ViewContent", "SpotifyClick"]);
+  expect(queuedEvents()).toEqual(["ViewContent", "SpotifyClick"]);
   sdk()?.dispatchEvent(new Event("error"));
   for (const platform of [
     "appleMusic",
@@ -518,4 +520,20 @@ it("fails closed for unreadable preferences without breaking explicit document c
   } finally {
     blocked.mockRestore();
   }
+});
+
+it("uses a head-started policy for the first tap without a second request", async () => {
+  vi.stubGlobal(
+    "releasePolicy",
+    Promise.resolve(Response.json({ streamingAds: true })),
+  );
+  const id = "aa00-bb11_cc22-dd33_ee44-ff55";
+  visit("/music/cafe", "?fbclid=" + id);
+  await analytics.loadPolicy();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(location.search).toBe("");
+  expect(sdk()).toBeNull();
+  analytics.trackStreaming(cafe, "spotify");
+  expect(location.search).toBe("?fbclid=" + id);
+  expect(queuedEvents()).toEqual(["ViewContent", "SpotifyClick"]);
 });
