@@ -139,6 +139,9 @@ function AppShell() {
     }
   }, [release, serverTime, locale, privacyRoute, t.meta, t.privacy]);
   useEffect(() => {
+    void analytics.loadPolicy();
+  }, []);
+  useLayoutEffect(() => {
     const search = window.location.search;
     attribution();
     if (search)

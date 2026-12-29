@@ -123,3 +123,18 @@ test("a fresh document cannot infer discovery from the latest campaign without s
   expect(next.lastTouch.utm_source).toBe("youtube");
   expect(next.firstTouch).toEqual({});
 });
+
+test("only the approved campaign tuple maps to Intellijend", async () => {
+  const { trafficGroup } = await import("./aggregate");
+  const url =
+    "?utm_source=intellijend&utm_medium=paid_social&utm_campaign=12_uvas_nye_2027";
+  expect(trafficGroup(url, "12-uvas", "")).toBe("12_uvas_nye_2027");
+  for (const input of [
+    url + "&utm_source=ig",
+    url.replace("paid_social", "paid"),
+    "?utm_campaign=%ZZ",
+    "?utm_source=" + "a".repeat(80),
+  ])
+    expect(trafficGroup(input, "12-uvas", "")).toBe("unknown");
+  expect(trafficGroup(url, "cafe", "")).toBe("unknown");
+});

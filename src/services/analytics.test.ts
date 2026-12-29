@@ -362,3 +362,67 @@ it("persists sanitized campaign context only with analytics permission", async (
   analytics.setLandingConsent(false);
   expect(localStorage.getItem(key)).toBeNull();
 });
+
+it("counts approved activity without session IDs or advertising, including repeated clicks", async () => {
+  const send = vi
+    .fn()
+    .mockResolvedValue(Response.json({ aggregate: true, streamingAds: false }));
+  vi.stubGlobal("fetch", send);
+  try {
+    visit("/music/cafe", "?utm_source=ig&utm_medium=paid&fbclid=private");
+    await analytics.loadPolicy();
+    await analytics.setConsent(false);
+    visit("/music/cafe");
+    analytics.trackStreaming(cafe, "spotify");
+    analytics.trackStreaming(cafe, "spotify");
+    const finish = analytics.previewStarted(cafe, "/music/cafe", "en");
+    finish?.();
+    finish?.();
+    expect(
+      send.mock.calls.slice(1).map(([, init]) => JSON.parse(init.body)),
+    ).toEqual(
+      [
+        "release_view",
+        "streaming_click",
+        "streaming_click",
+        "preview_start",
+        "preview_complete",
+      ].map((event) => ({
+        aggregate: true,
+        event,
+        releaseId: "cafe",
+        group: "instagram_paid",
+        ...(event === "streaming_click" && { platform: "spotify" }),
+      })),
+    );
+    expect(sdk()).toBeNull();
+    expect(sessionStorage).toHaveLength(0);
+    analytics.setLandingConsent(false);
+    analytics.trackStreaming(cafe, "tidal");
+    expect(send).toHaveBeenCalledTimes(6);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("applies automatic streaming permission only to future eligible clicks and never grants CAPI", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(Response.json({ streamingAds: true })),
+  );
+  try {
+    visit("/music/cafe");
+    analytics.trackStreaming(cafe, "spotify");
+    await analytics.loadPolicy();
+    expect(queuedEvents()).toEqual(["PageView"]);
+    expect(analytics.measurementGrant()).toBeUndefined();
+    analytics.trackStreaming(cafe, "tidal");
+    expect(queuedEvents()).toEqual(["PageView", "ViewContent", "TidalClick"]);
+    await analytics.setConsent(false);
+    await analytics.loadPolicy();
+    analytics.trackStreaming(cafe, "spotify");
+    expect(queuedEvents()).toEqual([]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
