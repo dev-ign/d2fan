@@ -504,6 +504,11 @@ test("keyboard focus moves from preview through streaming rows and Enter opens t
   await expect(preview).toBeVisible();
   await preview.focus();
   await expect(preview).toBeFocused();
+  const notice = page.locator(".release-measurement");
+  await page.keyboard.press("Tab");
+  await expect(notice.getByRole("link")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(notice.getByRole("button")).toBeFocused();
   for (const platform of streamingPlatforms) {
     await page.keyboard.press("Tab");
     const link = group.getByRole("link", {
