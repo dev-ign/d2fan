@@ -18,7 +18,6 @@ import { FanCaptureForm } from "../fan-capture/FanCaptureForm";
 import { WallpaperPreview } from "../fan-capture/WallpaperPreview";
 import { runtime } from "../../config/runtime";
 import { useAudio } from "../../hooks/useAudio";
-import { useSectionMotion } from "../../hooks/useSectionMotion";
 import { artist } from "../../data/content";
 import {
   formatReleaseDate,
@@ -31,11 +30,11 @@ import { ReleaseShare } from "./ReleaseShare";
 export function ReleasePage({
   serverTime,
   privacyNotice,
-  openPrivacy,
+  privacyPreferences,
 }: {
   serverTime?: number;
   privacyNotice?: ReactNode;
-  openPrivacy: () => void;
+  privacyPreferences?: ReactNode;
 }) {
   const { t, locale } = useLocale();
   const { slug } = useParams();
@@ -44,7 +43,6 @@ export function ReleasePage({
   );
   const release = entry && resolveReleasePublication(entry, serverTime);
   const audio = useAudio();
-  const scope = useSectionMotion(release?.id ?? false);
   useEffect(() => {
     let live = true;
     void localContentRepository
@@ -88,13 +86,12 @@ export function ReleasePage({
       : t.common.single;
   return (
     <main
-      ref={scope}
       className="release-page release-theme-host"
       aria-labelledby="release-title"
     >
       <ReleaseThemeBackground theme={resolveReleaseTheme(release)} priority />
       <div className="container release-page-inner">
-        <div className="release-page-grid reveal">
+        <div className="release-page-grid">
           <div className="release-media">
             <div className="release-artwork">
               <img
@@ -175,60 +172,55 @@ export function ReleasePage({
               </time>
             </p>
           </div>
-          <div className="release-page-copy">
-            <div className="release-listening">
-              <div className="release-measurement">
-                <Link to="/privacy">{t.privacy.adNotice}</Link>
-                <button type="button" onClick={openPrivacy}>
-                  {t.privacy.adChoices}
-                </button>
-              </div>
-              <StreamingLinks release={release} />
-              {release.campaignId && (
-                <ReleaseShare
-                  key={release.id}
-                  slug={release.slug}
-                  title={release.title}
-                  credit={release.artistCredit ?? artist.displayName}
-                  campaignId={release.campaignId}
-                />
-              )}
-              <Link className="fan-jump" to="#release-signup">
-                {runtime.laCulturaWallpapers
-                  ? t.wallpapers.offer
-                  : t.stay.rewardCta}{" "}
-                <ArrowDown size={14} aria-hidden="true" />
-              </Link>
-            </div>
-            {!upcoming && <ReleaseSupport key={release.id} release={release} />}
+          <div className="release-listening">
+            <StreamingLinks release={release} />
             {privacyNotice}
-            <section
-              className="release-capture"
-              id="release-signup"
-              tabIndex={-1}
-              aria-labelledby="release-capture-heading"
-            >
-              <div className="release-capture-intro">
-                <h2 id="release-capture-heading">
-                  {t.release.stay} <em>{t.release.close}</em>
-                </h2>
-                <p>
-                  {runtime.laCulturaWallpapers
-                    ? t.wallpapers.releaseIntro
-                    : release.campaignId
-                      ? t.stay.campaignIntro
-                      : t.stay.releaseIntro}
-                </p>
-              </div>
-              {runtime.laCulturaWallpapers && <WallpaperPreview />}
-              <FanCaptureForm key={release.id} releaseSlug={release.slug} />
-            </section>
-            {release.campaignId && (
-              <Link className="release-link release-discovery" to="/#music">
-                {t.release.explore}
-              </Link>
-            )}
           </div>
+        </div>
+        <div className="release-page-copy">
+          {privacyPreferences}
+          {release.campaignId && (
+            <ReleaseShare
+              key={release.id}
+              slug={release.slug}
+              title={release.title}
+              credit={release.artistCredit ?? artist.displayName}
+              campaignId={release.campaignId}
+            />
+          )}
+          <Link className="fan-jump" to="#release-signup">
+            {runtime.laCulturaWallpapers
+              ? t.wallpapers.offer
+              : t.stay.rewardCta}{" "}
+            <ArrowDown size={14} aria-hidden="true" />
+          </Link>
+          {!upcoming && <ReleaseSupport key={release.id} release={release} />}
+          <section
+            className="release-capture"
+            id="release-signup"
+            tabIndex={-1}
+            aria-labelledby="release-capture-heading"
+          >
+            <div className="release-capture-intro">
+              <h2 id="release-capture-heading">
+                {t.release.stay} <em>{t.release.close}</em>
+              </h2>
+              <p>
+                {runtime.laCulturaWallpapers
+                  ? t.wallpapers.releaseIntro
+                  : release.campaignId
+                    ? t.stay.campaignIntro
+                    : t.stay.releaseIntro}
+              </p>
+            </div>
+            {runtime.laCulturaWallpapers && <WallpaperPreview />}
+            <FanCaptureForm key={release.id} releaseSlug={release.slug} />
+          </section>
+          {release.campaignId && (
+            <Link className="release-link release-discovery" to="/#music">
+              {t.release.explore}
+            </Link>
+          )}
         </div>
       </div>
     </main>

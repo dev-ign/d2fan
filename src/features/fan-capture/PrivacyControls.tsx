@@ -25,7 +25,10 @@ export function usePrivacyControls(compact: boolean) {
       landing: analytics.landingAllowed(),
       marketing: analytics.allowed(),
     });
-    dialog.current?.showModal();
+    if (compact) {
+      dialog.current?.show();
+      dialog.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    } else dialog.current?.showModal();
   }
 
   async function save(next: Choices, fromSettings = false) {
@@ -40,38 +43,153 @@ export function usePrivacyControls(compact: boolean) {
     if (success && fromSettings) dialog.current?.close();
   }
 
-  const banner = !decided && (
-    <aside className="privacy-banner" aria-labelledby="privacy-banner-title">
-      <h2 id="privacy-banner-title">{privacy.bannerTitle}</h2>
-      <p>{compact ? privacy.shortNotice : privacy.optional}</p>
+  const banner =
+    !decided &&
+    (compact ? (
+      <aside
+        className="privacy-banner release-notice"
+        aria-label={privacy.bannerTitle}
+      >
+        <p>{privacy.shortNotice}</p>
+        <div className="release-notice-actions">
+          <button
+            type="button"
+            onClick={() => {
+              dialog.current?.close();
+              void save({ counters: false, landing: false, marketing: false });
+            }}
+          >
+            {privacy.optOut}
+          </button>
+          <span aria-hidden="true">·</span>
+          <button type="button" onClick={openSettings}>
+            {privacy.preferences}
+          </button>
+        </div>
+      </aside>
+    ) : (
+      <aside className="privacy-banner" aria-labelledby="privacy-banner-title">
+        <h2 id="privacy-banner-title">{privacy.bannerTitle}</h2>
+        <p>{privacy.optional}</p>
+        <div className="privacy-actions">
+          <button
+            type="button"
+            className="button button--outline"
+            onClick={() =>
+              void save({ counters: false, landing: false, marketing: false })
+            }
+          >
+            {privacy.essentialOnly}
+          </button>
+          <button
+            type="button"
+            className="button button--outline"
+            onClick={() =>
+              void save({ counters: true, landing: true, marketing: true })
+            }
+          >
+            {privacy.allowOptional}
+          </button>
+          <button
+            type="button"
+            className="privacy-text-button"
+            onClick={openSettings}
+          >
+            {privacy.settings}
+          </button>
+        </div>
+      </aside>
+    ));
+
+  const panel = (
+    <dialog
+      className="privacy-settings"
+      key={compact ? "release" : "site"}
+      ref={dialog}
+      onKeyDown={(event) => {
+        if (compact && event.key === "Escape") event.currentTarget.close();
+      }}
+      aria-labelledby="privacy-settings-title"
+    >
+      <h2 id="privacy-settings-title">{privacy.settings}</h2>
+      <p>{privacy.optional}</p>
+      <div className="privacy-essential">
+        <strong>{privacy.essential}</strong>
+        <span>{privacy.essentialHelp}</span>
+      </div>
+      <fieldset className="privacy-options" disabled={saving}>
+        <legend className="sr-only">{privacy.optionalMeasurement}</legend>
+        <label>
+          <input
+            type="checkbox"
+            checked={choices.counters}
+            aria-describedby="counter-description"
+            onChange={(event) =>
+              setChoices({ ...choices, counters: event.target.checked })
+            }
+          />
+          <span>
+            <strong>{privacy.counters}</strong>
+            <small id="counter-description">{privacy.counterHelp}</small>
+          </span>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={choices.landing}
+            aria-describedby="privacy-analytics-description"
+            onChange={(event) =>
+              setChoices({ ...choices, landing: event.target.checked })
+            }
+          />
+          <span>
+            <strong>{privacy.allowLanding}</strong>
+            <small id="privacy-analytics-description">
+              {privacy.analyticsHelp}
+            </small>
+          </span>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            disabled={analytics.globalPrivacyControl}
+            checked={choices.marketing}
+            aria-describedby="privacy-marketing-description"
+            onChange={(event) =>
+              setChoices({ ...choices, marketing: event.target.checked })
+            }
+          />
+          <span>
+            <strong>{privacy.allow}</strong>
+            <small id="privacy-marketing-description">
+              {analytics.globalPrivacyControl
+                ? privacy.gpc
+                : privacy.marketingHelp}
+            </small>
+          </span>
+        </label>
+      </fieldset>
+      <p className="privacy-status" role="status">
+        {failed ? privacy.error : ""}
+      </p>
       <div className="privacy-actions">
         <button
           type="button"
           className="button button--outline"
-          onClick={() =>
-            void save({ counters: false, landing: false, marketing: false })
-          }
+          onClick={() => dialog.current?.close()}
         >
-          {privacy.essentialOnly}
+          {privacy.closeSettings}
         </button>
         <button
           type="button"
-          className="button button--outline"
-          onClick={() =>
-            void save({ counters: true, landing: true, marketing: true })
-          }
+          className="button button--bone"
+          disabled={saving}
+          onClick={() => void save(choices, true)}
         >
-          {privacy.allowOptional}
-        </button>
-        <button
-          type="button"
-          className="privacy-text-button"
-          onClick={openSettings}
-        >
-          {privacy.settings}
+          {privacy.saveChoices}
         </button>
       </div>
-    </aside>
+    </dialog>
   );
 
   const settings = (
@@ -86,92 +204,13 @@ export function usePrivacyControls(compact: boolean) {
       <p className="privacy-status" role="status">
         {failed ? privacy.error : ""}
       </p>
-      <dialog
-        className="privacy-settings"
-        ref={dialog}
-        aria-labelledby="privacy-settings-title"
-      >
-        <h2 id="privacy-settings-title">{privacy.settings}</h2>
-        <p>{privacy.optional}</p>
-        <div className="privacy-essential">
-          <strong>{privacy.essential}</strong>
-          <span>{privacy.essentialHelp}</span>
-        </div>
-        <fieldset className="privacy-options" disabled={saving}>
-          <legend className="sr-only">{privacy.optionalMeasurement}</legend>
-          <label>
-            <input
-              type="checkbox"
-              checked={choices.counters}
-              aria-describedby="counter-description"
-              onChange={(event) =>
-                setChoices({ ...choices, counters: event.target.checked })
-              }
-            />
-            <span>
-              <strong>{privacy.counters}</strong>
-              <small id="counter-description">{privacy.counterHelp}</small>
-            </span>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={choices.landing}
-              aria-describedby="privacy-analytics-description"
-              onChange={(event) =>
-                setChoices({ ...choices, landing: event.target.checked })
-              }
-            />
-            <span>
-              <strong>{privacy.allowLanding}</strong>
-              <small id="privacy-analytics-description">
-                {privacy.analyticsHelp}
-              </small>
-            </span>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              disabled={analytics.globalPrivacyControl}
-              checked={choices.marketing}
-              aria-describedby="privacy-marketing-description"
-              onChange={(event) =>
-                setChoices({ ...choices, marketing: event.target.checked })
-              }
-            />
-            <span>
-              <strong>{privacy.allow}</strong>
-              <small id="privacy-marketing-description">
-                {analytics.globalPrivacyControl
-                  ? privacy.gpc
-                  : privacy.marketingHelp}
-              </small>
-            </span>
-          </label>
-        </fieldset>
-        <p className="privacy-status" role="status">
-          {failed ? privacy.error : ""}
-        </p>
-        <div className="privacy-actions">
-          <button
-            type="button"
-            className="button button--outline"
-            onClick={() => dialog.current?.close()}
-          >
-            {privacy.closeSettings}
-          </button>
-          <button
-            type="button"
-            className="button button--bone"
-            disabled={saving}
-            onClick={() => void save(choices, true)}
-          >
-            {privacy.saveChoices}
-          </button>
-        </div>
-      </dialog>
+      {!compact && panel}
     </div>
   );
 
-  return { banner, settings, openSettings };
+  return {
+    banner,
+    settings,
+    releasePreferences: compact && panel,
+  };
 }

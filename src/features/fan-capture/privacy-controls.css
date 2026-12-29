@@ -87,34 +87,66 @@
   overflow: auto;
 }
 
-.release-page .privacy-banner {
+/* Keep the notice in flow so it cannot obscure controls on short webviews. */
+.release-page .release-notice {
   display: block;
   width: 100%;
-  margin: 24px 0 0;
-  padding: 12px;
+  margin: auto 0 0;
+  padding: 10px 8px max(2px, env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line-control);
+  background: transparent;
+  text-align: center;
   scroll-snap-align: none;
 }
-
-.release-page .privacy-banner h2 {
-  font: 600 1rem/1.3 var(--font-body);
-  text-transform: none;
+.release-notice > p {
+  margin: 0 auto;
+  max-width: 48ch;
+  text-wrap: balance;
+  font-size: 13px;
+  line-height: 1.4;
 }
-
-.release-page .privacy-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 8px;
-  margin-top: 8px;
+.release-notice-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.25;
 }
-
-.release-page .privacy-text-button {
-  grid-column: 1 / -1;
+.release-notice-actions button {
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--bone-2);
 }
-
-.release-page .privacy-actions .button {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
+.release-notice-actions button:hover {
+  text-decoration-color: currentColor;
+}
+.release-notice-actions span {
+  color: var(--bone-1);
+}
+.release-page .privacy-settings {
+  position: static;
+  width: 100%;
+  max-block-size: none;
+  margin-top: 12px;
+  overflow: visible;
+}
+.release-page .privacy-settings h2 {
+  font: 700 22px/1.2 var(--font-body);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .release-notice {
+    animation: notice-settle 240ms var(--ease-jona) 80ms backwards;
+  }
+  @keyframes notice-settle {
+    from {
+      opacity: 0.88;
+      transform: translateY(3px);
+    }
+  }
 }
 
 .privacy-settings::backdrop {

@@ -179,7 +179,7 @@ function AppShell() {
             <ReleasePage
               serverTime={serverTime}
               privacyNotice={privacy.banner}
-              openPrivacy={privacy.openSettings}
+              privacyPreferences={privacy.releasePreferences}
             />
           }
         />

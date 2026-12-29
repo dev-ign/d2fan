@@ -504,11 +504,6 @@ test("keyboard focus moves from preview through streaming rows and Enter opens t
   await expect(preview).toBeVisible();
   await preview.focus();
   await expect(preview).toBeFocused();
-  const notice = page.locator(".release-measurement");
-  await page.keyboard.press("Tab");
-  await expect(notice.getByRole("link")).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(notice.getByRole("button")).toBeFocused();
   for (const platform of streamingPlatforms) {
     await page.keyboard.press("Tab");
     const link = group.getByRole("link", {
@@ -783,8 +778,14 @@ test("optional tracking choices can be rejected, customized, and withdrawn", asy
       localStorage.getItem("jona:measurement"),
     ]);
   expect(await preferences()).toEqual([null, null]);
-  await banner.getByRole("button", { name: "Privacy settings" }).click();
+  await expect(banner).toContainText(
+    "We use cookies and share activity with Meta to measure our music ads.",
+  );
+  await banner.getByRole("button", { name: "Privacy preferences" }).click();
   const dialog = page.getByRole("dialog", { name: "Privacy settings" });
+  await expect(dialog).toBeVisible();
+  await expect(page.locator("dialog:modal")).toHaveCount(0);
+  await expect(page.locator(".stream-link").first()).toBeEnabled();
   const landing = dialog.getByRole("checkbox", {
     name: "Allow landing page analytics",
   });
@@ -798,7 +799,10 @@ test("optional tracking choices can be rejected, customized, and withdrawn", asy
   await expect(dialog).toBeHidden();
   expect(await preferences()).toEqual([null, null]);
 
-  await banner.getByRole("button", { name: "Essential only" }).click();
+  await banner.getByRole("button", { name: "Opt out" }).click();
+  expect(
+    await page.evaluate(() => localStorage.getItem("jona:releaseCounters")),
+  ).toBe("no");
   await expect(banner).toBeHidden();
   await page.reload();
   await expect(banner).toBeHidden();

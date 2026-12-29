@@ -88,9 +88,11 @@ test("undecided visitors can use featured music, recovery and mobile discovery",
   await page.locator(".featured-card").click();
   await expect(page).toHaveURL("/music/sayyouluvme");
   await page.setViewportSize({ width: 320, height: 568 });
-  await expect(banner).not.toBeInViewport();
+  await expect(page.locator(".stream-link").last()).toBeInViewport({
+    ratio: 1,
+  });
   await banner.scrollIntoViewIfNeeded();
-  for (const name of ["Solo lo esencial", "Permitir lo opcional"]) {
+  for (const name of ["Desactivar seguimiento", "Preferencias de privacidad"]) {
     const action = banner.getByRole("button", { name });
     await expect(action).toBeInViewport({ ratio: 1 });
     await action.click({ trial: true });
@@ -532,12 +534,12 @@ test("fresh campaign visitors reach streaming links before privacy choices", asy
     });
   };
   await expect(links).toHaveCount(5);
-  const notice = page.locator(".release-measurement");
-  await expect(notice.getByRole("link")).toHaveAttribute("href", "/privacy");
-  await notice.getByRole("button").click();
-  await expect(page.locator(".privacy-settings")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".privacy-settings")).not.toBeVisible();
+  await expect(banner).toContainText(
+    "Usamos cookies y compartimos actividad con Meta para medir nuestros anuncios de música.",
+  );
+  await expect(
+    banner.getByRole("button", { name: "Desactivar seguimiento" }),
+  ).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => true));
   for (const [width, height] of [
     [375, 667],
@@ -552,7 +554,8 @@ test("fresh campaign visitors reach streaming links before privacy choices", asy
   ]) {
     await page.setViewportSize({ width, height });
     await expect(links.first()).toBeInViewport({ ratio: 1 });
-    await expect(links.nth(1)).toBeInViewport({ ratio: 1 });
+    await expect(links.last()).toBeInViewport({ ratio: 1 });
+    await expect(banner).toBeInViewport({ ratio: 1 });
     expect(
       await banner.evaluate(
         (el) =>
@@ -580,7 +583,7 @@ test("fresh campaign visitors reach streaming links before privacy choices", asy
   await expect(popup).toHaveURL(destination!);
   await popup.close();
   await expect(banner).toBeVisible();
-  await banner.getByRole("button", { name: "Privacy settings" }).click();
+  await banner.getByRole("button", { name: "Privacy preferences" }).click();
   await expect(page.locator(".privacy-settings")).toBeVisible();
   await shot("settings");
   await page.keyboard.press("Escape");

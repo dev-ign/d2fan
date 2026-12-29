@@ -248,8 +248,8 @@ export const english = {
     title: "Privacy Policy",
     description:
       "How Jona Ferreira uses your information and how to manage your privacy choices.",
-    adNotice: "Meta ad measurement",
-    adChoices: "Manage tracking",
+    optOut: "Opt out",
+    preferences: "Privacy preferences",
     effective:
       "Updated {date}. Effective when published. We post changes here with the date they take effect.",
     operator:
@@ -279,7 +279,7 @@ export const english = {
     counterHelp:
       "Counts views, previews and link clicks by campaign without a visitor ID.",
     shortNotice:
-      "Where permitted, we count activity and use Meta for ads. Choose what to allow below.",
+      "We use cookies and share activity with Meta to measure our music ads.",
     gpc: "Global Privacy Control is on. Meta ad measurement is off.",
     bannerTitle: "Your privacy choices",
     settings: "Privacy settings",
@@ -624,8 +624,8 @@ export const spanish: SiteMessages = {
     title: "Política de privacidad",
     description:
       "Cómo Jona Ferreira usa tu información y cómo gestionar tus opciones de privacidad.",
-    adNotice: "Medición de anuncios de Meta",
-    adChoices: "Ajustar medición",
+    optOut: "Desactivar seguimiento",
+    preferences: "Preferencias de privacidad",
     effective:
       "Actualizada el {date}. En vigor a partir de su publicación. Publicamos aquí los cambios con su fecha de entrada en vigor.",
     operator:
@@ -655,7 +655,7 @@ export const spanish: SiteMessages = {
     counterHelp:
       "Cuenta visitas, adelantos y clics por campaña sin identificar al visitante.",
     shortNotice:
-      "Donde se permite, contamos la actividad y usamos Meta para anuncios. Elige qué permitir.",
+      "Usamos cookies y compartimos actividad con Meta para medir nuestros anuncios de música.",
     gpc: "Global Privacy Control está activo. La medición con Meta está desactivada.",
     bannerTitle: "Tus opciones de privacidad",
     settings: "Ajustes de privacidad",
