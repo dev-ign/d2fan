@@ -1584,22 +1584,34 @@ Deno.test(
       ),
     };
     const sent: string[] = [];
-    const keys = new Set<string>();
+    const keys = new Map<string, string>();
+    let outage = false;
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
     try {
       for (const [k, v] of Object.entries(settings)) Deno.env.set(k, v);
       globalThis.fetch = async (input, init) => {
-        if (String(input).endsWith("/rpc/check_rate")) {
-          const { p_key } = JSON.parse(String(init?.body));
-          const fresh = !keys.has(p_key);
-          keys.add(p_key);
-          return Response.json(fresh);
+        if (String(input).endsWith("/rpc/streaming_delivery")) {
+          const { p_key, p_sent, p_lease } = JSON.parse(String(init?.body));
+          if (p_lease) {
+            if (p_sent) keys.set(p_key, "sent");
+            else keys.delete(p_key);
+            return Response.json("finished");
+          }
+          if (keys.has(p_key)) return Response.json(keys.get(p_key));
+          keys.set(p_key, "busy");
+          return Response.json(new Date().toISOString());
         }
         assert(
           String(input) ===
             "https://graph.facebook.com/v25.0/377343805203301/events",
         );
         sent.push(String(init?.body));
-        return sent.length === 1
+        if (sent.length === 1) {
+          started.resolve();
+          await resume.promise;
+        }
+        return outage || sent.length === 1
           ? new Response(null, { status: 503 })
           : Response.json({ events_received: 1 });
       };
@@ -1622,10 +1634,14 @@ Deno.test(
       );
       request.headers.delete("sec-gpc");
       assert(keys.size === 0);
-      await Promise.all([
-        analyticsEvent(request, click),
-        analyticsEvent(request, click),
-      ]);
+      request.headers.set("x-forwarded-for", "198.51.100.99, 192.0.2.1");
+      request.headers.set("cf-connecting-ip", "198.51.100.99");
+      const first = analyticsEvent(request, click);
+      await Promise.race([started.promise, first]);
+      await rejects(() => analyticsEvent(request, click), "delivery_pending");
+      resume.resolve();
+      await first;
+      await analyticsEvent(request, click);
       assert(sent.length === 2 && sent[0] === sent[1]);
       const {
         data: [event],
@@ -1637,7 +1653,8 @@ Deno.test(
           event.event_id === click.eventId &&
           event.custom_data.platform === click.platform &&
           event.event_source_url.endsWith("/music/12-uvas") &&
-          !event.user_data.em,
+          !event.user_data.em &&
+          !("client_ip_address" in event.user_data),
       );
       await analyticsEvent(request, {
         ...click,
@@ -1649,6 +1666,30 @@ Deno.test(
         JSON.parse(sent[2]).data[0].event_source_url ===
           "http://localhost:5173/",
       );
+      const retry = { ...click, eventId: crypto.randomUUID() };
+      outage = true;
+      await rejects(() => analyticsEvent(request, retry), "delivery_failed");
+      outage = false;
+      await analyticsEvent(request, retry);
+      assert(
+        sent.slice(3).length === 3 &&
+          sent
+            .slice(3)
+            .every(
+              (body) => JSON.parse(body).data[0].event_id === retry.eventId,
+            ),
+      );
+      const controller = new AbortController();
+      controller.abort();
+      await rejects(
+        () =>
+          analyticsEvent(new Request(request, { signal: controller.signal }), {
+            ...click,
+            eventId: crypto.randomUUID(),
+          }),
+        "delivery_failed",
+      );
+      assert(sent.slice(3).length === 3);
     } finally {
       globalThis.fetch = original;
       for (const [k, v] of previous)

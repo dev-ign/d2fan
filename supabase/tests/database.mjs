@@ -20,6 +20,30 @@ for (const name of (await readdir(migrationDirectory))
     migration.replace("create extension if not exists pgcrypto;", ""),
   );
 }
+const delivery = async (lease = null, sent = false) =>
+  (
+    await db.query(
+      "select public.streaming_delivery(repeat('a',64),$1,$2) as result",
+      [lease, sent],
+    )
+  ).rows[0].result;
+const firstLease = await delivery();
+assert.equal(await delivery(), "busy");
+assert.equal(await delivery(firstLease), "finished");
+const nextLease = await delivery();
+assert.equal(await delivery(firstLease, true), "stale");
+assert.equal(await delivery(nextLease, true), "finished");
+assert.equal(await delivery(), "sent");
+for (const role of ["anon", "authenticated", "service_role"])
+  assert.equal(
+    (
+      await db.query(
+        "select has_function_privilege($1,'public.streaming_delivery(text,timestamptz,boolean)','execute') as ok",
+        [role],
+      )
+    ).rows[0].ok,
+    role === "service_role",
+  );
 // Cleanup must preserve active abuse protection and stay owner-only.
 await db.exec(`insert into public.rate_limits values
   ('expired', 12, now() - interval '8 days'),

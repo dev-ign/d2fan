@@ -344,6 +344,12 @@ it("keeps Meta off under GPC even with a saved grant or allow-all", async () => 
     expect(api).toHaveBeenCalledTimes(2);
     expect(sdk()).toBeNull();
     expect(analytics.allowed()).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    for (const [, init] of vi.mocked(fetch).mock.calls) {
+      const body = JSON.parse(String(init?.body));
+      expect(body.aggregate).toBe(true);
+      expect(body.measurement).toBeUndefined();
+    }
   } finally {
     Reflect.deleteProperty(navigator, "globalPrivacyControl");
   }
@@ -416,14 +422,12 @@ it("counts approved activity without session IDs or advertising, including repea
 it("applies automatic streaming permission only to future eligible clicks without granting site-wide consent", async () => {
   vi.stubGlobal(
     "fetch",
-    vi
-      .fn()
-      .mockImplementation(async () =>
-        Response.json({
-          streamingAds: "signed-policy",
-          expires: Date.now() + 1800000,
-        }),
-      ),
+    vi.fn().mockImplementation(async () =>
+      Response.json({
+        streamingAds: "signed-policy",
+        expires: Date.now() + 1800000,
+      }),
+    ),
   );
   try {
     visit("/music/cafe");
@@ -511,15 +515,13 @@ it("keeps a previously rejected visitor opted out when regional defaults arrive"
   localStorage.setItem("jona:measurement", "no");
   vi.resetModules();
   analytics = (await import("./analytics")).analytics;
-  const send = vi
-    .fn()
-    .mockResolvedValue(
-      Response.json({
-        streamingAds: "signed-policy",
-        expires: Date.now() + 1800000,
-        aggregate: true,
-      }),
-    );
+  const send = vi.fn().mockResolvedValue(
+    Response.json({
+      streamingAds: "signed-policy",
+      expires: Date.now() + 1800000,
+      aggregate: true,
+    }),
+  );
   vi.stubGlobal("fetch", send);
   visit("/music/cafe");
   await analytics.loadPolicy();
@@ -571,4 +573,21 @@ it("uses a head-started policy for the first tap without a second request", asyn
   analytics.trackStreaming(cafe, "spotify");
   expect(location.search).toBe("?fbclid=" + id);
   expect(queuedEvents()).toEqual(["ViewContent", "SpotifyClick"]);
+});
+
+it("reuses the ad request after a 503 and cancels pending retries on withdrawal", async () => {
+  visit("/music/cafe");
+  await analytics.setConsent(true);
+  const send = vi.mocked(fetch);
+  send.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  analytics.trackStreaming(cafe, "spotify");
+  await Promise.resolve();
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[1][1]?.body).toBe(send.mock.calls[0][1]?.body);
+  send.mockRejectedValueOnce(new Error("offline"));
+  analytics.trackStreaming(cafe, "appleMusic");
+  await analytics.setConsent(false);
+  expect(send.mock.calls[2][1]?.signal?.aborted).toBe(true);
+  analytics.trackStreaming(cafe, "tidal");
+  expect(send).toHaveBeenCalledTimes(3);
 });

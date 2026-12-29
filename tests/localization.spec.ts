@@ -569,19 +569,26 @@ test("fresh campaign visitors reach streaming links before privacy choices", asy
   await switchLocale(page, "en");
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("en-mobile");
-  const spotify = links.first();
-  const destination = await spotify.getAttribute("href");
-  expect(destination).toMatch(/^https:\/\/open\.spotify\.com\//);
-  await page
-    .context()
-    .route(destination!, (route) => route.fulfill({ body: "QA destination" }));
-  await spotify.focus();
-  const [popup] = await Promise.all([
-    page.waitForEvent("popup"),
-    page.keyboard.press("Enter"),
-  ]);
-  await expect(popup).toHaveURL(destination!);
-  await popup.close();
+  await expect(banner).toContainText(
+    "We use cookies and share activity with Meta to measure our music ads.",
+  );
+  for (let index = 0; index < 5; index++) {
+    const link = links.nth(index);
+    const destination = await link.getAttribute("href");
+    expect(destination).toMatch(/^https:\/\//);
+    await page
+      .context()
+      .route(destination!, (route) =>
+        route.fulfill({ body: "QA destination" }),
+      );
+    await link.focus();
+    const [popup] = await Promise.all([
+      page.waitForEvent("popup"),
+      index === 0 ? page.keyboard.press("Enter") : link.click(),
+    ]);
+    await expect(popup).toHaveURL(destination!);
+    await popup.close();
+  }
   await expect(banner).toBeVisible();
   await banner.getByRole("button", { name: "Privacy preferences" }).click();
   await expect(page.locator(".privacy-settings")).toBeVisible();
@@ -590,4 +597,18 @@ test("fresh campaign visitors reach streaming links before privacy choices", asy
   await page.locator(".release-support .support-continue").click();
   await expect(page.locator(".music-order")).toBeVisible();
   await shot("purchase");
+  await page.reload();
+  await switchLocale(page, "es");
+  await banner
+    .getByRole("button", { name: "Preferencias de privacidad" })
+    .click();
+  await expect(page.locator(".privacy-settings")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await banner.getByRole("button", { name: "Desactivar seguimiento" }).click();
+  await page.reload();
+  await expect(links).toHaveCount(5);
+  await expect(banner).toBeHidden();
+  expect(
+    await page.evaluate(() => localStorage.getItem("jona:measurement")),
+  ).toBe("no");
 });

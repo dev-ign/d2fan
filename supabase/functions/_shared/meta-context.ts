@@ -77,12 +77,8 @@ export async function streamConversion(
   )
     throw new Error("not_configured");
   const access_token = env("META_CAPI_ACCESS_TOKEN");
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim();
-  if (!ip || !/^[0-9a-f:.]{3,45}$/i.test(ip))
-    throw new Error("invalid_request");
+  // No verified ingress IP contract. Never pass caller-controlled proxy headers to Meta.
   const key = await digest(env("RATE_LIMIT_SALT") + ":stream:" + eventId);
-  if (!(await rpc<boolean>("check_rate", { p_key: key, p_limit: 1 })))
-    return { duplicate: true };
   const now = Date.now();
   const release = context.release as keyof typeof catalog.releaseTitles;
   const body = JSON.stringify({
@@ -98,7 +94,6 @@ export async function streamConversion(
           placement === "home" ? origin + "/" : origin + "/music/" + release,
         user_data: {
           client_user_agent: context.userAgent,
-          client_ip_address: ip,
           fbc: clickId ? "fb.1." + now + "." + clickId : undefined,
         },
         custom_data: {
@@ -114,23 +109,38 @@ export async function streamConversion(
       },
     ],
   });
-  for (let attempt = 0; attempt < 2 && !req.signal.aborted; attempt++) {
-    const response = await fetch(
-      `https://graph.facebook.com/${version}/${pixel}/events`,
-      {
-        method: "POST",
-        redirect: "error",
-        headers: { "Content-Type": "application/json" },
-        body,
-        signal: AbortSignal.any([req.signal, AbortSignal.timeout(3500)]),
-      },
-    ).catch(() => null);
-    if (response?.ok) {
-      const result = await response.json().catch(() => null);
-      if (result?.events_received === 1 && !result.error)
-        return { accepted: true };
+  const lease = await rpc<string>("streaming_delivery", { p_key: key });
+  if (lease === "sent") return { duplicate: true };
+  if (lease === "busy") throw new Error("delivery_pending");
+  let sent = false;
+  try {
+    for (let attempt = 0; attempt < 2 && !req.signal.aborted; attempt++) {
+      const response = await fetch(
+        `https://graph.facebook.com/${version}/${pixel}/events`,
+        {
+          method: "POST",
+          redirect: "error",
+          headers: { "Content-Type": "application/json" },
+          body,
+          signal: AbortSignal.any([req.signal, AbortSignal.timeout(3500)]),
+        },
+      ).catch(() => null);
+      if (response?.ok) {
+        const result = await response.json().catch(() => null);
+        if (result?.events_received === 1 && !result.error) {
+          sent = true;
+          return { accepted: true };
+        }
+      }
+      if (response && response.status < 500 && response.status !== 408) break;
     }
-    if (response && response.status < 500 && response.status !== 408) break;
+    throw new Error("delivery_failed");
+  } finally {
+    const status = await rpc<string>("streaming_delivery", {
+      p_key: key,
+      p_lease: lease,
+      p_sent: sent,
+    });
+    if (status !== "finished") console.error("streaming_lease_lost");
   }
-  throw new Error("delivery_failed");
 }
