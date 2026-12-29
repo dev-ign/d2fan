@@ -774,6 +774,8 @@ for (const signature of [
   "public.capture_measured_fan(text,uuid,text,text,text,jsonb,jsonb,boolean,text,text)",
   "public.artist_studio_report(text,text)",
   "public.artist_studio_landing_pages(text,integer,text)",
+  "public.studio_landing_sessions(text,integer,text)",
+  "public.increment_release_counter(text,text,text,text,text)",
   "public.artist_studio_fans(text,text,integer,integer)",
   "public.artist_studio_content_save(text,uuid,integer,jsonb)",
   "public.artist_studio_content_list(text,date,text,integer,integer)",
@@ -878,6 +880,27 @@ const landingReport = async (days, releaseId = null) =>
       [artist, days, releaseId],
     )
   ).rows[0].report;
+const increment = (platform = "spotify") =>
+  db.query(
+    "select public.increment_release_counter($1,'12-uvas','12_uvas_nye_2027','streaming_click',$2)",
+    [artist, platform],
+  );
+await Promise.all([increment(), increment()]);
+await assert.rejects(increment("unknown"), { code: "23514" });
+const counted = await landingReport(7, "12-uvas");
+assert.equal(counted.totals.clicks, 0);
+assert.deepEqual(counted.aggregate.rows, [
+  {
+    day: counted.daily_eastern.at(-1).day,
+    traffic: "12_uvas_nye_2027",
+    event: "streaming_click",
+    platform: "spotify",
+    n: 2,
+  },
+]);
+await db.exec("update public.release_counters set day=day-7");
+assert.deepEqual((await landingReport(7, "12-uvas")).aggregate.rows, []);
+assert.equal((await landingReport(30, "12-uvas")).aggregate.rows[0].n, 2);
 const landingWeek = await landingReport(7, "cafe");
 assert.deepEqual(landingWeek.totals, {
   views: 2,
@@ -982,6 +1005,10 @@ assert.equal((await landingReport(30, "cafe")).acquisition.totals.acquired, 1);
 for (const role of ["anon", "authenticated"]) {
   await db.exec(`set role ${role}`);
   try {
+    await assert.rejects(db.query("select * from public.release_counters"), {
+      code: "42501",
+    });
+    await assert.rejects(increment(), { code: "42501" });
     await assert.rejects(db.query("select * from public.landing_page_events"), {
       code: "42501",
     });
