@@ -1,5 +1,5 @@
 import { useLocale, text, audioError } from "../../hooks/useLocale";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowDown,
@@ -28,7 +28,13 @@ import { StreamingLinks } from "./StreamingLinks";
 import { ReleaseSupport } from "./ReleaseSupport";
 import { ReleaseShare } from "./ReleaseShare";
 
-export function ReleasePage({ serverTime }: { serverTime?: number }) {
+export function ReleasePage({
+  serverTime,
+  privacyNotice,
+}: {
+  serverTime?: number;
+  privacyNotice?: ReactNode;
+}) {
   const { t, locale } = useLocale();
   const { slug } = useParams();
   const [entry, setRelease] = useState<MusicRelease | null | undefined>(
@@ -187,6 +193,7 @@ export function ReleasePage({ serverTime }: { serverTime?: number }) {
               </Link>
             </div>
             {!upcoming && <ReleaseSupport key={release.id} release={release} />}
+            {privacyNotice}
             <section
               className="release-capture"
               id="release-signup"

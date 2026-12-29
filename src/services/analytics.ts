@@ -10,13 +10,19 @@ import {
 } from "./landingAnalytics";
 import { metaPixel, streamingEvents, type MetaEvent } from "./metaPixel";
 
+import { syncAttributionStorage } from "./attribution";
+
+const globalPrivacyControl =
+  "globalPrivacyControl" in navigator &&
+  navigator.globalPrivacyControl === true;
 const metaConsentKey = "jona:measurement";
 const contextsKey = "jona:measurementContexts";
 let consent = false;
 let withdrawals = 0;
 let contexts: string[] = [];
 try {
-  consent = localStorage.getItem(metaConsentKey) === "yes";
+  consent =
+    !globalPrivacyControl && localStorage.getItem(metaConsentKey) === "yes";
   contexts = JSON.parse(sessionStorage.getItem(contextsKey) ?? "[]");
 } catch {
   // Tracking stays opt-in when storage is blocked.
@@ -139,11 +145,13 @@ function rememberPreference(key: string, value: boolean) {
 
 function setLandingConsent(value: boolean) {
   landingAnalytics.setConsent(value);
+  syncAttributionStorage();
   if (!value && page) page.firstPartyView = false;
   if (value) trackPageViews();
 }
 
 export const analytics = {
+  globalPrivacyControl,
   allowed: () => consent,
   // Local only. A later opt-in cannot revive an action withdrawn in flight.
   measurementGrant: () => (consent ? withdrawals : undefined),
@@ -179,6 +187,7 @@ export const analytics = {
     return grant !== undefined && !cancelled;
   },
   async setConsent(value: boolean) {
+    value = value && !globalPrivacyControl;
     if (consent && !value) withdrawals++;
     consent = value;
     rememberPreference(metaConsentKey, value);
@@ -304,7 +313,7 @@ window.addEventListener("storage", (event) => {
     setLandingConsent(event.newValue === "yes");
   if (event.key === metaConsentKey || event.key === null) {
     if (consent && event.newValue !== "yes") withdrawals++;
-    consent = event.newValue === "yes";
+    consent = !globalPrivacyControl && event.newValue === "yes";
     if (consent) trackPageViews();
     else {
       revokeMeta();

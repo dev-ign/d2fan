@@ -88,6 +88,8 @@ test("undecided visitors can use featured music, recovery and mobile discovery",
   await page.locator(".featured-card").click();
   await expect(page).toHaveURL("/music/sayyouluvme");
   await page.setViewportSize({ width: 320, height: 568 });
+  await expect(banner).not.toBeInViewport();
+  await banner.scrollIntoViewIfNeeded();
   for (const name of ["Solo lo esencial", "Permitir lo opcional"]) {
     const action = banner.getByRole("button", { name });
     await expect(action).toBeInViewport({ ratio: 1 });
@@ -512,4 +514,57 @@ test("new portraits retain their full gallery frame on compact mobile and portra
     }
     await page.keyboard.press("Escape");
   }
+});
+
+test("fresh campaign visitors reach streaming links before privacy choices", async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(
+    "/music/12-uvas?utm_source=qa&utm_medium=verification&utm_campaign=sprint_3a_1",
+  );
+  const banner = page.locator(".privacy-banner");
+  const links = page.locator(".stream-link");
+  const shot = async (name: string) => {
+    await page.screenshot({
+      path: info.outputPath(name + ".png"),
+      animations: "disabled",
+    });
+  };
+  await expect(links).toHaveCount(5);
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  for (const [width, height] of [
+    [375, 667],
+    [390, 844],
+    [393, 852],
+    [430, 932],
+    [360, 800],
+    [412, 915],
+    [390, 640],
+    [768, 1024],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(links.first()).toBeInViewport({ ratio: 1 });
+    await expect(links.nth(1)).toBeInViewport({ ratio: 1 });
+    expect(
+      await banner.evaluate(
+        (el) =>
+          el.getBoundingClientRect().top >=
+          document.querySelector(".stream-links")!.getBoundingClientRect()
+            .bottom,
+      ),
+    ).toBe(true);
+    if (width === 390 || width === 1440) await shot("es-" + height);
+  }
+  await switchLocale(page, "en");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("en-mobile");
+  await banner.getByRole("button", { name: "Privacy settings" }).click();
+  await expect(page.locator(".privacy-settings")).toBeVisible();
+  await shot("settings");
+  await page.keyboard.press("Escape");
+  await page.locator(".release-support .support-continue").click();
+  await expect(page.locator(".music-order")).toBeVisible();
+  await shot("purchase");
 });

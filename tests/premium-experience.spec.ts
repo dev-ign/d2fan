@@ -156,7 +156,7 @@ test("release navigation traps and restores focus, hides player chrome and prese
   ).toBeVisible();
 });
 
-test("release capture keeps listening open, preserves first touch and retries without marketing opt in", async ({
+test("release capture keeps listening open, preserves consented first touch and retries without marketing opt in", async ({
   page,
 }) => {
   const requests: Record<string, unknown>[] = [];
@@ -185,6 +185,20 @@ test("release capture keeps listening open, preserves first touch and retries wi
   });
   await page.goto("/?utm_source=instagram&utm_campaign=first-touch");
   await page.locator(".hero").waitFor();
+  await expect(page).toHaveURL("/");
+  expect(
+    await page.evaluate(() => localStorage.getItem("jona:attribution:v1")),
+  ).toBeNull();
+  await page
+    .locator(".privacy-banner")
+    .getByRole("button", { name: "Privacy settings" })
+    .click();
+  const privacy = page.getByRole("dialog", { name: "Privacy settings" });
+  await privacy
+    .getByRole("checkbox", { name: "Allow landing page analytics" })
+    .check();
+  await privacy.getByRole("button", { name: "Save choices" }).click();
+  await expect(privacy).toBeHidden();
   await page.goto("/music/cafe?utm_source=youtube&utm_campaign=latest");
   const listening = page.getByRole("link", {
     name: "Listen to Café on Apple Music",

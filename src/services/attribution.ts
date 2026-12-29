@@ -4,9 +4,19 @@ import {
   campaignParameters,
 } from "../../supabase/shared/validation";
 import { releases } from "../data/content";
+import { landingAnalytics } from "./landingAnalytics";
 const key = "jona:attribution:v1";
 let memory:
   { first: Attribution; last: Attribution; expires: number } | undefined;
+export function syncAttributionStorage() {
+  try {
+    if (!landingAnalytics.allowed()) localStorage.removeItem(key);
+    else if (memory) localStorage.setItem(key, JSON.stringify(memory));
+  } catch {
+    // Storage is optional. Keep current-page signup context in memory.
+  }
+}
+
 export function attribution() {
   const params = new URLSearchParams(location.search);
   const tags = boundedAttribution(
@@ -24,7 +34,9 @@ export function attribution() {
     ...((release || (tagged && path === "/")) && { landing_path: path }),
   };
   try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+    const saved =
+      landingAnalytics.allowed() &&
+      JSON.parse(localStorage.getItem(key) ?? "null");
     if (
       saved &&
       typeof saved.expires === "number" &&
@@ -54,10 +66,6 @@ export function attribution() {
         ? { ...last, release: release.slug }
         : current;
   }
-  try {
-    localStorage.setItem(key, JSON.stringify(memory));
-  } catch {
-    /* Retain in memory. */
-  }
+  syncAttributionStorage();
   return { firstTouch: memory.first, lastTouch: memory.last };
 }
