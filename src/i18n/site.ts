@@ -283,7 +283,7 @@ export const english = {
     essentialOnly: "Essential only",
     allowOptional: "Allow optional",
     optional:
-      "Listening works either way. Choose site analytics and Meta ad measurement separately. Meta may receive activity through cookies and our server.",
+      "Listening works with any choice. Where permitted, counts and Meta measurement of release views and music clicks may start automatically. Save with Meta unchecked to stop it.",
     essential: "Essential storage",
     essentialHelp:
       "Keeps the site working and remembers your preferences. Always active.",
@@ -656,7 +656,7 @@ export const spanish: SiteMessages = {
     essentialOnly: "Solo lo esencial",
     allowOptional: "Permitir lo opcional",
     optional:
-      "Puedes escuchar música con cualquier opción. Elige por separado las estadísticas del sitio y la medición de anuncios con Meta. Meta puede recibir datos de actividad mediante cookies y nuestro servidor.",
+      "Siempre puedes escuchar. Donde se permite, los recuentos y la medición de visitas y clics con Meta pueden empezar automáticamente. Guarda sin marcar Meta para detenerla.",
     essential: "Almacenamiento esencial",
     essentialHelp:
       "Mantiene el sitio en funcionamiento y recuerda tus preferencias. Siempre activo.",

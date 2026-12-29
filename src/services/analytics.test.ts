@@ -34,6 +34,7 @@ const queuedEvents = () =>
 beforeEach(async () => {
   vi.resetModules();
   vi.clearAllMocks();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({})));
   localStorage.clear();
   sessionStorage.clear();
   delete window.fbq;
@@ -44,6 +45,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   sdk()?.remove();
   history.replaceState(null, "", "/");
 });
@@ -408,7 +410,9 @@ it("counts approved activity without session IDs or advertising, including repea
 it("applies automatic streaming permission only to future eligible clicks and never grants CAPI", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue(Response.json({ streamingAds: true })),
+    vi
+      .fn()
+      .mockImplementation(async () => Response.json({ streamingAds: true })),
   );
   try {
     visit("/music/cafe");
@@ -424,5 +428,94 @@ it("applies automatic streaming permission only to future eligible clicks and ne
     expect(queuedEvents()).toEqual([]);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it("preserves campaign counts across a blocked Pixel and keeps automatic ads independent of failed counters", async () => {
+  const send = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ aggregate: true, streamingAds: true }),
+    )
+    .mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", send);
+  const release = releases.find(({ slug }) => slug === "12-uvas")!;
+  const pathname = "/music/12-uvas";
+  history.replaceState(null, "", pathname);
+  analytics.observePage(
+    {
+      pathname,
+      search:
+        "?utm_source=intellijend&utm_medium=paid_social&utm_campaign=12_uvas_nye_2027&fbclid=private",
+      hash: "",
+    },
+    release,
+    "es",
+  );
+  await analytics.loadPolicy();
+  analytics.trackStreaming(release, "spotify");
+  expect(queuedEvents()).toEqual(["PageView", "ViewContent", "SpotifyClick"]);
+  sdk()?.dispatchEvent(new Event("error"));
+  for (const platform of [
+    "appleMusic",
+    "amazonMusic",
+    "youtube",
+    "tidal",
+  ] as const)
+    analytics.trackStreaming(release, platform);
+  expect(send).toHaveBeenCalledTimes(7);
+  for (const [, init] of send.mock.calls.slice(1)) {
+    expect(init).toMatchObject({
+      keepalive: true,
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+    });
+    expect(JSON.parse(init.body)).toMatchObject({
+      releaseId: "12-uvas",
+      group: "12_uvas_nye_2027",
+    });
+    expect(init.body).not.toContain("private");
+  }
+  expect(api).not.toHaveBeenCalled();
+  expect(localStorage).toHaveLength(0);
+  expect(sessionStorage).toHaveLength(0);
+});
+
+it("keeps a previously rejected visitor opted out when regional defaults arrive", async () => {
+  localStorage.setItem("jona:measurement", "no");
+  vi.resetModules();
+  analytics = (await import("./analytics")).analytics;
+  const send = vi
+    .fn()
+    .mockResolvedValue(Response.json({ streamingAds: true, aggregate: true }));
+  vi.stubGlobal("fetch", send);
+  visit("/music/cafe");
+  await analytics.loadPolicy();
+  analytics.trackStreaming(cafe, "appleMusic");
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(sdk()).toBeNull();
+  expect(localStorage.getItem("jona:measurement")).toBe("no");
+});
+
+it("fails closed for unreadable preferences without breaking explicit document choices", async () => {
+  vi.resetModules();
+  const blocked = vi
+    .spyOn(Storage.prototype, "getItem")
+    .mockImplementation(() => {
+      throw new Error("restricted");
+    });
+  try {
+    analytics = (await import("./analytics")).analytics;
+    visit("/music/cafe");
+    await analytics.loadPolicy();
+    analytics.trackStreaming(cafe, "spotify");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(sdk()).toBeNull();
+    analytics.setLandingConsent(false, true);
+    analytics.trackStreaming(cafe, "spotify");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(api).not.toHaveBeenCalled();
+  } finally {
+    blocked.mockRestore();
   }
 });

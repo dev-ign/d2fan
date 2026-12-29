@@ -560,6 +560,20 @@ test("fresh campaign visitors reach streaming links before privacy choices", asy
   await switchLocale(page, "en");
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("en-mobile");
+  const spotify = links.first();
+  const destination = await spotify.getAttribute("href");
+  expect(destination).toMatch(/^https:\/\/open\.spotify\.com\//);
+  await page
+    .context()
+    .route(destination!, (route) => route.fulfill({ body: "QA destination" }));
+  await spotify.focus();
+  const [popup] = await Promise.all([
+    page.waitForEvent("popup"),
+    page.keyboard.press("Enter"),
+  ]);
+  await expect(popup).toHaveURL(destination!);
+  await popup.close();
+  await expect(banner).toBeVisible();
   await banner.getByRole("button", { name: "Privacy settings" }).click();
   await expect(page.locator(".privacy-settings")).toBeVisible();
   await shot("settings");
