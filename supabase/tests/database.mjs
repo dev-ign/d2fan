@@ -20,6 +20,28 @@ for (const name of (await readdir(migrationDirectory))
     migration.replace("create extension if not exists pgcrypto;", ""),
   );
 }
+// Cleanup must preserve active abuse protection and stay owner-only.
+await db.exec(`insert into public.rate_limits values
+  ('expired', 12, now() - interval '8 days'),
+  ('renewed', 12, now() - interval '1 minute')`);
+const checkRate = async () =>
+  (await db.query("select public.check_rate('renewed', 1) as ok")).rows[0].ok;
+assert.equal(await checkRate(), true);
+for (const expected of [1, 0]) {
+  const result = await db.query(
+    "select public.purge_expired_rate_limits()::int as removed",
+  );
+  assert.equal(result.rows[0].removed, expected);
+}
+assert.equal(await checkRate(), false);
+for (const role of ["anon", "authenticated", "service_role"]) {
+  const access = await db.query(
+    "select has_function_privilege($1, 'public.purge_expired_rate_limits()', 'execute') as allowed",
+    [role],
+  );
+  assert.equal(access.rows[0].allowed, false);
+}
+
 const artist = "jona-ferreira";
 const request = crypto.randomUUID();
 const capture = (fingerprint = "fingerprint") =>

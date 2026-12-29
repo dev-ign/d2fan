@@ -173,5 +173,5 @@ export function usePrivacyControls(compact: boolean) {
     </div>
   );
 
-  return { banner, settings };
+  return { banner, settings, openSettings };
 }

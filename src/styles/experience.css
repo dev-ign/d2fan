@@ -1201,6 +1201,23 @@ html[data-experience="home"] {
 .release-discovery {
   margin-top: 18px;
 }
+.release-measurement {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 8px;
+  color: var(--bone-1);
+  font-size: 13px;
+}
+.release-measurement :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .stream-links {
   display: grid;
   gap: 8px;
