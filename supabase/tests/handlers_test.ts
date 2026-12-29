@@ -1542,3 +1542,118 @@ Deno.test(
     }
   },
 );
+
+Deno.test(
+  "Streaming ViewContent checks eligibility, deduplicates and retries the identical test event",
+  async () => {
+    const original = globalThis.fetch;
+    const settings = {
+      META_API_VERSION: "v25.0",
+      META_PIXEL_ID: "377343805203301",
+      META_TEST_EVENT_CODE: "TEST_LOCAL",
+      META_CAPI_ACCESS_TOKEN: "fixture",
+      STREAMING_POLICY_SECRET: secret,
+    };
+    const previous = Object.keys(settings).map(
+      (k) => [k, Deno.env.get(k)] as const,
+    );
+    const request = new Request("http://localhost:5173", {
+      headers: {
+        origin: "http://localhost:5173",
+        "user-agent": "Mobile Safari",
+        "x-forwarded-for": "192.0.2.1",
+      },
+    });
+    const iat = Math.floor(Date.now() / 1000);
+    const click = {
+      event: "streaming_click",
+      releaseId: "12-uvas",
+      placement: "release_page",
+      platform: "spotify",
+      language: "es",
+      eventId: crypto.randomUUID(),
+      measurement: await signToken(
+        {
+          scope: "streaming",
+          artist: "jona-ferreira",
+          sub: "release_page",
+          iat,
+          exp: iat + 60,
+        },
+        secret,
+      ),
+    };
+    const sent: string[] = [];
+    const keys = new Set<string>();
+    try {
+      for (const [k, v] of Object.entries(settings)) Deno.env.set(k, v);
+      globalThis.fetch = async (input, init) => {
+        if (String(input).endsWith("/rpc/check_rate")) {
+          const { p_key } = JSON.parse(String(init?.body));
+          const fresh = !keys.has(p_key);
+          keys.add(p_key);
+          return Response.json(fresh);
+        }
+        assert(
+          String(input) ===
+            "https://graph.facebook.com/v25.0/377343805203301/events",
+        );
+        sent.push(String(init?.body));
+        return sent.length === 1
+          ? new Response(null, { status: 503 })
+          : Response.json({ events_received: 1 });
+      };
+      await rejects(
+        () => analyticsEvent(request, { ...click, measurement: "forged" }),
+        "unauthorized",
+      );
+      await rejects(
+        () => analyticsEvent(request, { ...click, placement: "home" }),
+        "unauthorized",
+      );
+      await rejects(
+        () => analyticsEvent(request, { ...click, platform: "other" }),
+        "invalid_request",
+      );
+      request.headers.set("sec-gpc", "1");
+      await rejects(
+        () => analyticsEvent(request, { ...click, measurement: "explicit" }),
+        "invalid_request",
+      );
+      request.headers.delete("sec-gpc");
+      assert(keys.size === 0);
+      await Promise.all([
+        analyticsEvent(request, click),
+        analyticsEvent(request, click),
+      ]);
+      assert(sent.length === 2 && sent[0] === sent[1]);
+      const {
+        data: [event],
+        test_event_code,
+      } = JSON.parse(sent[0]);
+      assert(
+        test_event_code === "TEST_LOCAL" &&
+          event.event_name === "ViewContent" &&
+          event.event_id === click.eventId &&
+          event.custom_data.platform === click.platform &&
+          event.event_source_url.endsWith("/music/12-uvas") &&
+          !event.user_data.em,
+      );
+      await analyticsEvent(request, {
+        ...click,
+        eventId: crypto.randomUUID(),
+        measurement: "explicit",
+        placement: "home",
+      });
+      assert(
+        JSON.parse(sent[2]).data[0].event_source_url ===
+          "http://localhost:5173/",
+      );
+    } finally {
+      globalThis.fetch = original;
+      for (const [k, v] of previous)
+        if (v === undefined) Deno.env.delete(k);
+        else Deno.env.set(k, v);
+    }
+  },
+);

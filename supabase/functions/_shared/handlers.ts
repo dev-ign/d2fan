@@ -53,7 +53,7 @@ import {
   stripeModeMatches,
   verifyStripeAccount,
 } from "./payments.ts";
-import { websiteContext } from "./meta-context.ts";
+import { websiteContext, streamConversion } from "./meta-context.ts";
 
 function captureTouch(input: unknown) {
   const touch = boundedAttribution(input);
@@ -806,6 +806,7 @@ export async function analyticsEvent(req: Request, b: Record<string, unknown>) {
       : b.platform !== undefined)
   )
     throw new Error("invalid_request");
+  if ("measurement" in b) return streamConversion(req, b);
   if (b.aggregate === true) {
     if (
       typeof b.group !== "string" ||

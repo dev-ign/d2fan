@@ -48,6 +48,11 @@ export function countActivity(
   event: LandingPageEventRequest["event"],
   platform?: LandingPageEventRequest["platform"],
 ) {
+  return sendActivity({ aggregate: true, releaseId, group, event, platform });
+}
+
+// No cookies, referrers, response processing or persistent retries on handoff.
+export function sendActivity(body: object, signal?: AbortSignal) {
   if (!runtime.isProductionSite || !runtime.api) return false;
   try {
     void fetch(runtime.api + "/analytics-event", {
@@ -59,13 +64,8 @@ export function countActivity(
         "Content-Type": "application/json",
         apikey: runtime.publishableKey,
       },
-      body: JSON.stringify({
-        aggregate: true,
-        releaseId,
-        group,
-        event,
-        platform,
-      }),
+      signal,
+      body: JSON.stringify(body),
     }).catch(() => {});
     return true;
   } catch {

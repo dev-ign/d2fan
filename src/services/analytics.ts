@@ -2,7 +2,7 @@ import { runtime } from "../config/runtime";
 import { artist, releases } from "../data/content";
 import type { MusicRelease } from "../domain/types";
 import type { LandingPagePlatform } from "../../supabase/shared/landing-pages";
-import { countActivity, trafficGroup } from "./aggregate";
+import { countActivity, sendActivity, trafficGroup } from "./aggregate";
 import { api } from "./api";
 import {
   landingAnalytics,
@@ -20,7 +20,9 @@ const metaConsentKey = "jona:measurement";
 const contextsKey = "jona:measurementContexts";
 let consent = false;
 let aggregateDefault = false;
-let adsDefault = false;
+let streamingPolicy: string | undefined;
+let policyExpires = 0;
+let streamingRequests = new AbortController();
 const aggregateKey = "jona:releaseCounters";
 let counterChoice: boolean | undefined = false;
 let siteUndecided = false;
@@ -28,7 +30,11 @@ let metaUndecided = false;
 const aggregateAllowed = () =>
   counterChoice ?? (siteUndecided && aggregateDefault);
 const streamingAllowed = () =>
-  consent || (metaUndecided && adsDefault && !globalPrivacyControl);
+  consent ||
+  (metaUndecided &&
+    !!streamingPolicy &&
+    Date.now() < policyExpires &&
+    !globalPrivacyControl);
 let withdrawals = 0;
 let contexts: string[] = [];
 try {
@@ -91,6 +97,12 @@ function exposeClickId(current: Page) {
   if (!current.clickId) return;
   const search = `?${new URLSearchParams({ fbclid: current.clickId })}`;
   if (!location.search) replaceQuery(search);
+}
+
+function withdrawStreaming() {
+  revokeMeta();
+  streamingRequests.abort();
+  streamingRequests = new AbortController();
 }
 
 function revokeMeta() {
@@ -195,8 +207,12 @@ export const analytics = {
         }));
       if (!response?.ok) return;
       const policy = await response.json();
+      policyExpires = policy.expires;
       aggregateDefault = policy.aggregate === true;
-      adsDefault = policy.streamingAds === true;
+      streamingPolicy =
+        typeof policy.streamingAds === "string"
+          ? policy.streamingAds
+          : undefined;
       trackPageViews();
     } catch {
       /* Unknown regions require explicit grants. */
@@ -247,7 +263,9 @@ export const analytics = {
     consent = value;
     rememberPreference(metaConsentKey, value);
     if (value) trackPageViews();
-    else revokeMeta();
+    else {
+      withdrawStreaming();
+    }
     return !value && contexts.length
       ? (await api("revoke-measurement", { tokens: contexts })).success
       : true;
@@ -260,7 +278,7 @@ export const analytics = {
     const path = pathKey(route.pathname);
     const safe = publicPath(path) && safeHash(route.hash);
     if (page?.path !== path) {
-      if (page?.release && !consent && streamingAllowed()) revokeMeta();
+      if (page?.release && !consent) revokeMeta();
       metaPixel.discardPendingEvents();
       page = {
         path,
@@ -331,17 +349,17 @@ export const analytics = {
       return;
     if (!runtime.isProductionSite) return;
     if (current.release && aggregateAllowed()) {
-      trackPageViews();
+      if (!current.aggregateView) trackPageViews();
       countActivity(release.id, current.group, "streaming_click", platform);
     }
-    const eligible = consent || (current.release && streamingAllowed());
+    const eligible = current.release ? streamingAllowed() : consent;
     if (!eligible && !landingAnalytics.allowed()) return;
     // One interaction ID ties the two Pixel events to the single landing click.
     // Home menu clicks are eligible for ads but are not landing-page sessions.
     const eventId = crypto.randomUUID?.();
     if (current.release)
       recordLanding(release, { event: "streaming_click", platform, eventId });
-    if (!eligible) return;
+    if (!eligible || !eventId || runtime.pixelId !== "377343805203301") return;
     if (!consent) exposeClickId(current);
     if (!safeMetaQuery()) return;
     const details = {
@@ -351,11 +369,24 @@ export const analytics = {
       placement: current.path === "/" ? "home" : "release_page",
       language: current.language,
     };
+    sendActivity(
+      {
+        event: "streaming_click",
+        eventId,
+        releaseId: release.id,
+        platform,
+        placement: details.placement,
+        language: details.language,
+        measurement: consent ? "explicit" : streamingPolicy,
+        clickId: current.clickId,
+      },
+      streamingRequests.signal,
+    );
     metaPixel.track("ViewContent", details, eventId, consent);
     metaPixel.track(
       streamingEvents[platform],
       details,
-      eventId && eventId + ":" + platform,
+      eventId + ":" + platform,
       consent,
     );
   },
@@ -404,7 +435,7 @@ window.addEventListener("storage", (event) => {
     consent = !globalPrivacyControl && event.newValue === "yes";
     if (consent) trackPageViews();
     else {
-      revokeMeta();
+      withdrawStreaming();
       if (contexts.length) void api("revoke-measurement", { tokens: contexts });
     }
   }
