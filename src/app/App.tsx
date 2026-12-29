@@ -104,7 +104,7 @@ function AppShell() {
   useRouteScroll();
   const { t, locale } = useLocale();
   const serverTime = useReleaseClock();
-  const privacy = usePrivacyControls();
+  const privacy = usePrivacyControls(Boolean(releaseRoute));
   const releaseSlug = releaseRoute?.params.slug;
   const release = releases.find((item) => item.slug === releaseSlug);
   const landingRelease =
@@ -159,7 +159,7 @@ function AppShell() {
           setSupportItem("tip");
         }}
       />
-      {privacy.banner}
+      {!releaseRoute && privacy.banner}
       <Routes>
         <Route
           path="/"
@@ -172,7 +172,12 @@ function AppShell() {
         />
         <Route
           path="/music/:slug"
-          element={<ReleasePage serverTime={serverTime} />}
+          element={
+            <ReleasePage
+              serverTime={serverTime}
+              privacyNotice={privacy.banner}
+            />
+          }
         />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route

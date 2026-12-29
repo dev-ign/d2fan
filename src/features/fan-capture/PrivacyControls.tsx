@@ -5,7 +5,7 @@ import "./privacy-controls.css";
 
 type Choices = { landing: boolean; marketing: boolean };
 
-export function usePrivacyControls() {
+export function usePrivacyControls(compact: boolean) {
   const {
     t: { privacy },
   } = useLocale();
@@ -41,7 +41,7 @@ export function usePrivacyControls() {
   const banner = !decided && (
     <aside className="privacy-banner" aria-labelledby="privacy-banner-title">
       <h2 id="privacy-banner-title">{privacy.bannerTitle}</h2>
-      <p>{privacy.optional}</p>
+      <p>{compact ? privacy.shortNotice : privacy.optional}</p>
       <div className="privacy-actions">
         <button
           type="button"
@@ -112,6 +112,7 @@ export function usePrivacyControls() {
           <label>
             <input
               type="checkbox"
+              disabled={analytics.globalPrivacyControl}
               checked={choices.marketing}
               aria-describedby="privacy-marketing-description"
               onChange={(event) =>
@@ -121,7 +122,9 @@ export function usePrivacyControls() {
             <span>
               <strong>{privacy.allow}</strong>
               <small id="privacy-marketing-description">
-                {privacy.marketingHelp}
+                {analytics.globalPrivacyControl
+                  ? privacy.gpc
+                  : privacy.marketingHelp}
               </small>
             </span>
           </label>

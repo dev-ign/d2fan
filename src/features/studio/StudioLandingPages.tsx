@@ -636,9 +636,11 @@ function TrafficBreakdown({ report }: { report: StudioLandingPagesReport }) {
         <div>
           <h2 id="landing-traffic">Traffic sources and campaigns</h2>
           <p>
-            Entry campaign for consented sessions. A session counts once when
-            someone clicks one or more services. Clicks do not confirm playback
-            or a purchase.
+            Only sessions with site analytics enabled appear here. Each session
+            keeps its entry tags and counts once toward the outbound rate even
+            with multiple clicks. Clicks do not confirm playback or a purchase.
+            Meta and Intellijend may report different totals because ad consent,
+            attribution windows and blocking vary.
           </p>
         </div>
       </div>

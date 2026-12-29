@@ -318,3 +318,47 @@ it("optimizes only outbound taps, linking one landing click to two distinct Pixe
   expect(queuedEvents()).toEqual([]);
   expect(api).toHaveBeenCalledTimes(9);
 });
+
+it("keeps Meta off under GPC even with a saved grant or allow-all", async () => {
+  vi.resetModules();
+  localStorage.setItem("jona:measurement", "yes");
+  Object.defineProperty(navigator, "globalPrivacyControl", {
+    configurable: true,
+    value: true,
+  });
+  try {
+    analytics = (await import("./analytics")).analytics;
+    visit("/music/cafe");
+    expect(analytics.measurementGrant()).toBeUndefined();
+    await analytics.setConsent(true);
+    analytics.setLandingConsent(true);
+    analytics.trackStreaming(cafe, "spotify");
+    expect(api).toHaveBeenCalledTimes(2);
+    expect(sdk()).toBeNull();
+    expect(analytics.allowed()).toBe(false);
+  } finally {
+    Reflect.deleteProperty(navigator, "globalPrivacyControl");
+  }
+});
+
+it("persists sanitized campaign context only with analytics permission", async () => {
+  const { attribution } = await import("./attribution");
+  const key = "jona:attribution:v1";
+  history.replaceState(
+    null,
+    "",
+    "/music/12-uvas?utm_source=intellijend&utm_medium=paid_social&utm_campaign=12_uvas_nye_2027&fbclid=private",
+  );
+  attribution();
+  history.replaceState(null, "", "/music/12-uvas");
+  expect(localStorage.getItem(key)).toBeNull();
+  analytics.setLandingConsent(true);
+  expect(JSON.parse(localStorage.getItem(key)!).first).toMatchObject({
+    utm_source: "intellijend",
+    utm_medium: "paid_social",
+    utm_campaign: "12_uvas_nye_2027",
+  });
+  expect(localStorage.getItem(key)).not.toContain("private");
+  analytics.setLandingConsent(false);
+  expect(localStorage.getItem(key)).toBeNull();
+});
