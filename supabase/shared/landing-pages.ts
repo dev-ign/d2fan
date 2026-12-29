@@ -78,7 +78,15 @@ export interface AcquisitionTotals {
   acquired: number;
 }
 
+export interface ReleaseCounter {
+  day: string;
+  traffic: TrafficGroup;
+  event: LandingPageEventRequest["event"];
+  platform: LandingPagePlatform | "";
+  n: number;
+}
 export interface StudioLandingPagesReport {
+  aggregate?: { first_day: string | null; rows: ReleaseCounter[] };
   acquisition?: {
     totals: AcquisitionTotals;
     groups: (AcquisitionTotals & {

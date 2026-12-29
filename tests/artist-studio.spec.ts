@@ -4,7 +4,7 @@ import type { StudioLandingPagesReport } from "../supabase/shared/landing-pages"
 test("Artist Studio loads only on its private route and presents scoped owner data", async ({
   context,
   page,
-}) => {
+}, info) => {
   const studioAssets: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("/features/studio/"))
@@ -33,8 +33,18 @@ test("Artist Studio loads only on its private route and presents scoped owner da
     }),
   );
   let permission = false;
+  let releaseResponse!: () => void;
+  const loading = new Promise<void>((resolve) => {
+    releaseResponse = resolve;
+  });
+  const evidence = (state: string) =>
+    page.screenshot({
+      path: info.outputPath("release-" + state + ".png"),
+      fullPage: true,
+      animations: "disabled",
+    });
   const landingRequests: { days: number; releaseId?: string }[] = [];
-  await page.route("**/functions/v1/artist-studio", (route) => {
+  await page.route("**/functions/v1/artist-studio", async (route) => {
     expect(route.request().headers().authorization).toBe(
       "Bearer synthetic-access-token",
     );
@@ -91,7 +101,36 @@ test("Artist Studio loads only on its private route and presents scoped owner da
         confirmations: hasActivity ? 2 : 0,
         acquired: hasActivity ? 1 : 0,
       };
+      if (body.releaseId && body.days === 7) await loading;
       const report: StudioLandingPagesReport = {
+        aggregate: {
+          first_day: "2026-11-30",
+          rows: hasActivity
+            ? [
+                {
+                  day: "2026-11-30",
+                  traffic: "instagram_paid",
+                  event: "release_view",
+                  platform: "",
+                  n: 4,
+                },
+                {
+                  day: "2026-11-30",
+                  traffic: "instagram_paid",
+                  event: "streaming_click",
+                  platform: "spotify",
+                  n: 6,
+                },
+                {
+                  day: "2026-11-30",
+                  traffic: "direct",
+                  event: "release_view",
+                  platform: "",
+                  n: 2,
+                },
+              ]
+            : [],
+        },
         acquisition: {
           totals: cohort,
           groups: hasActivity
@@ -233,7 +272,23 @@ test("Artist Studio loads only on its private route and presents scoped owner da
   await expect(
     page.getByRole("heading", { name: "Café", exact: true }),
   ).toBeVisible();
+  await expect(page.getByText("Loading Studio data…")).toBeVisible();
+  await evidence("loading");
+  releaseResponse();
+  await expect(page.getByText(/No aggregate counts/)).toBeVisible();
+  await evidence("empty");
   await page.getByLabel("Date range").selectOption("30");
+  await expect(page.getByText("100.0", { exact: true })).toBeVisible();
+  await expect(page.getByText(/4 of 10 measured sessions/)).toBeVisible();
+  await evidence("overview");
+  await page.getByLabel("Campaign or source").selectOption("instagram_paid");
+  await expect(page.getByText("150.0", { exact: true })).toHaveCount(2);
+  await expect(
+    page
+      .getByRole("region", { name: "Aggregate streaming breakdown" })
+      .getByRole("row", { name: /Spotify/ }),
+  ).toContainText("100%");
+  await evidence("campaign");
   await expect(page.getByRole("cell", { name: "reel_01" })).toBeVisible();
   const traffic = page.getByRole("region", { name: "Traffic breakdown table" });
   await expect(traffic.getByRole("row").last().getByRole("cell")).toHaveText([
