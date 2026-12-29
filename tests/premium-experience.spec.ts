@@ -227,6 +227,7 @@ test("release capture keeps listening open, preserves consented first touch and 
   await expect(listening).toBeVisible();
   expect(requests).toHaveLength(2);
   expect(requests[0].requestId).toBe(requests[1].requestId);
+  expect(requests[1]).toEqual(requests[0]);
   expect(requests[1]).toMatchObject({
     email: "fan@example.com",
     source: "stay_close",

@@ -9,6 +9,9 @@ import {
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   landingPageRanges,
+  trafficGroups,
+  type TrafficGroup,
+  type ReleaseCounter,
   type AcquisitionTotals,
   type LandingPageRange,
   type LandingPageTotals,
@@ -16,7 +19,11 @@ import {
 } from "../../../supabase/shared/landing-pages";
 import { easternDay } from "../../../supabase/shared/studio-content";
 import { runtime } from "../../config/runtime";
-import { getStreamingLinks } from "../../config/streaming";
+import {
+  getStreamingLinks,
+  platformNames,
+  streamingPlatforms,
+} from "../../config/streaming";
 import { artist, releases } from "../../data/content";
 import {
   getReleaseUrl,
@@ -98,8 +105,15 @@ function LandingMetrics({ totals }: { totals: LandingPageTotals }) {
   );
 }
 
-function Performance({ report }: { report: StudioLandingPagesReport }) {
-  const { daily_eastern: daily, totals } = report;
+function Performance({
+  report,
+  activity,
+}: {
+  report: StudioLandingPagesReport;
+  activity?: StudioLandingPagesReport["daily_eastern"];
+}) {
+  const { daily_eastern: periods, totals } = report;
+  const daily = activity ?? periods;
   const hasActivity = daily.some(
     ({ views, clicks }) => views > 0 || clicks > 0,
   );
@@ -187,19 +201,214 @@ function Performance({ report }: { report: StudioLandingPagesReport }) {
           No page views or streaming clicks for this date range.
         </p>
       )}
-      {report.first_event_at &&
+      {!activity &&
+        report.first_event_at &&
         daily[0] &&
         easternDay(new Date(report.first_event_at)) > daily[0].day && (
           <p className="studio-note">
             Earliest retained event on {dayLabel(report.first_event_at)}.
           </p>
         )}
-      <p className="studio-note">
-        {hasActivity &&
-          `${count.format(totals.sessions)} measured release-page sessions. A visit to multiple releases contributes one session per release. `}
-        Reports include eligible activity from visitors who accepted analytics.
-      </p>
+      {!activity && (
+        <p className="studio-note">
+          {hasActivity &&
+            `${count.format(totals.sessions)} measured release-page sessions. A visit to multiple releases contributes one session per release. `}
+          Reports include eligible activity from visitors who accepted
+          analytics.
+        </p>
+      )}
     </section>
+  );
+}
+
+function summarize(rows: ReleaseCounter[]) {
+  const totals = { views: 0, clicks: 0, starts: 0, completions: 0 };
+  const platforms = new Map<string, number>();
+  for (const { event, n, platform } of rows) {
+    if (event === "release_view") totals.views += n;
+    if (event === "preview_start") totals.starts += n;
+    if (event === "preview_complete") totals.completions += n;
+    if (event === "streaming_click") {
+      totals.clicks += n;
+      platforms.set(platform, (platforms.get(platform) ?? 0) + n);
+    }
+  }
+  return {
+    ...totals,
+    platforms,
+    ratio: totals.views
+      ? ((totals.clicks * 100) / totals.views).toFixed(1)
+      : "—",
+  };
+}
+
+function AggregateActivity({ report }: { report: StudioLandingPagesReport }) {
+  const [filter, setFilter] = useState<TrafficGroup | "all">("all");
+  const { rows, first_day } = report.aggregate!;
+  const groups = [...new Set(rows.map((row) => row.traffic))];
+  const selected = filter !== "all" && groups.includes(filter) ? filter : "all";
+  const matching =
+    selected === "all" ? rows : rows.filter((row) => row.traffic === selected);
+  const summary = summarize(matching);
+  const daily = report.daily_eastern
+    .filter(({ day }) => first_day && day >= first_day)
+    .map(({ day }) => {
+      const { views, clicks } = summarize(
+        matching.filter((row) => row.day === day),
+      );
+      return { day, views, clicks };
+    });
+  return (
+    <>
+      <div className="studio-panel-head landing-wrap">
+        <div>
+          <h2>Aggregate activity</h2>
+          <p>
+            {first_day ? "First recorded " + dayLabel(first_day) + " ET. " : ""}
+            Clicks can repeat. Streams and Meta conversions are measured
+            separately.
+          </p>
+        </div>
+        {groups.length > 0 && (
+          <label className="landing-date">
+            Campaign or source
+            <select
+              value={selected}
+              onChange={(e) => setFilter(e.target.value as typeof filter)}
+            >
+              <option value="all">All activity</option>
+              {groups.map((group) => (
+                <option key={group} value={group}>
+                  {group === "12_uvas_nye_2027"
+                    ? "12 Uvas · Intellijend · New Year 2027"
+                    : trafficGroups[group].join(" · ")}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {!rows.length ? (
+        <p className="studio-panel studio-empty">
+          No aggregate counts for this date range. Earlier session history
+          appears below.
+        </p>
+      ) : (
+        <>
+          <div className="studio-metrics studio-metrics-three landing-metrics">
+            <Metric
+              label="Measured views"
+              value={formatCount(summary.views)}
+              detail="Release page views"
+            />
+            <Metric
+              label="Measured clicks"
+              value={formatCount(summary.clicks)}
+              detail="Outbound streaming link clicks"
+            />
+            <Metric
+              label="Clicks per 100 views"
+              value={summary.ratio}
+              detail="Can exceed 100 when listeners click more than once"
+            />
+          </div>
+          <section
+            className="studio-panel"
+            aria-label="Aggregate streaming breakdown"
+          >
+            <div className="studio-panel-head">
+              <div>
+                <h2>Streaming destinations</h2>
+                <p>
+                  {formatCount(summary.starts)} preview starts ·{" "}
+                  {formatCount(summary.completions)} completions
+                </p>
+              </div>
+            </div>
+            <div className="studio-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Service</th>
+                    <th>Clicks</th>
+                    <th>Share</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {streamingPlatforms.map((platform) => {
+                    const n = summary.platforms.get(platform) ?? 0;
+                    return (
+                      <tr key={platform}>
+                        <th scope="row">{platformNames[platform]}</th>
+                        <td>{formatCount(n)}</td>
+                        <td>
+                          {formatRate(
+                            summary.clicks ? n / summary.clicks : null,
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <Performance report={report} activity={daily} />
+          <section className="studio-panel" aria-label="Campaign totals">
+            <div className="studio-panel-head">
+              <div>
+                <h2>All campaigns and sources</h2>
+                <p>
+                  Select a source above to see its destinations and daily
+                  activity.
+                </p>
+              </div>
+            </div>
+            <div className="studio-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Campaign</th>
+                    <th>Source</th>
+                    <th>Medium</th>
+                    <th>Views</th>
+                    <th>Clicks</th>
+                    <th>Clicks / 100 views</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map((group) => {
+                    const result = summarize(
+                      rows.filter((row) => row.traffic === group),
+                    );
+                    const [source, medium] = trafficGroups[group];
+                    return (
+                      <tr key={group}>
+                        <th scope="row">
+                          {group === "12_uvas_nye_2027" ? group : "—"}
+                        </th>
+                        <td>{source}</td>
+                        <td>{medium}</td>
+                        <td>{formatCount(result.views)}</td>
+                        <td>{formatCount(result.clicks)}</td>
+                        <td>{result.ratio}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+      <h2>Consented sessions</h2>
+      <p className="studio-note">
+        {formatCount(report.totals.clicked_sessions)} of{" "}
+        {formatCount(report.totals.sessions)} measured sessions included a
+        streaming click. Session data covers all sources and may overlap with
+        aggregate counts. Do not add the totals.
+      </p>
+    </>
   );
 }
 
@@ -901,8 +1110,18 @@ function LandingPagesWorkspace({
 
       {report ? (
         <>
+          {release && report.aggregate && (
+            <AggregateActivity key={release.id + days} report={report} />
+          )}
           <LandingMetrics totals={report.totals} />
-          <Performance report={report} />
+          {release && report.aggregate ? (
+            <details>
+              <summary>Daily session activity</summary>
+              <Performance report={report} />
+            </details>
+          ) : (
+            <Performance report={report} />
+          )}
         </>
       ) : (
         <StudioLoad error={error} retry={retry} />

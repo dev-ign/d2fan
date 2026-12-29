@@ -3,7 +3,7 @@ import { useLocale } from "../../hooks/useLocale";
 import { analytics } from "../../services/analytics";
 import "./privacy-controls.css";
 
-type Choices = { landing: boolean; marketing: boolean };
+type Choices = { counters: boolean; landing: boolean; marketing: boolean };
 
 export function usePrivacyControls(compact: boolean) {
   const {
@@ -12,6 +12,7 @@ export function usePrivacyControls(compact: boolean) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [decided, setDecided] = useState(analytics.hasConsentChoice);
   const [choices, setChoices] = useState<Choices>({
+    counters: false,
     landing: false,
     marketing: false,
   });
@@ -20,6 +21,7 @@ export function usePrivacyControls(compact: boolean) {
 
   function openSettings() {
     setChoices({
+      counters: analytics.aggregateAllowed(),
       landing: analytics.landingAllowed(),
       marketing: analytics.allowed(),
     });
@@ -29,9 +31,9 @@ export function usePrivacyControls(compact: boolean) {
   async function save(next: Choices, fromSettings = false) {
     setSaving(true);
     setDecided(true);
-    if (!next.landing) analytics.setLandingConsent(false);
+
     const marketingSaved = analytics.setConsent(next.marketing);
-    if (next.landing) analytics.setLandingConsent(true);
+    analytics.setLandingConsent(next.landing, next.counters);
     const success = await marketingSaved;
     setFailed(!success);
     setSaving(false);
@@ -46,14 +48,18 @@ export function usePrivacyControls(compact: boolean) {
         <button
           type="button"
           className="button button--outline"
-          onClick={() => void save({ landing: false, marketing: false })}
+          onClick={() =>
+            void save({ counters: false, landing: false, marketing: false })
+          }
         >
           {privacy.essentialOnly}
         </button>
         <button
           type="button"
           className="button button--outline"
-          onClick={() => void save({ landing: true, marketing: true })}
+          onClick={() =>
+            void save({ counters: true, landing: true, marketing: true })
+          }
         >
           {privacy.allowOptional}
         </button>
@@ -93,6 +99,20 @@ export function usePrivacyControls(compact: boolean) {
         </div>
         <fieldset className="privacy-options" disabled={saving}>
           <legend className="sr-only">{privacy.optionalMeasurement}</legend>
+          <label>
+            <input
+              type="checkbox"
+              checked={choices.counters}
+              aria-describedby="counter-description"
+              onChange={(event) =>
+                setChoices({ ...choices, counters: event.target.checked })
+              }
+            />
+            <span>
+              <strong>{privacy.counters}</strong>
+              <small id="counter-description">{privacy.counterHelp}</small>
+            </span>
+          </label>
           <label>
             <input
               type="checkbox"

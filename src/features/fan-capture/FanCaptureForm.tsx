@@ -10,7 +10,7 @@ import { normalizeEmail } from "../../../supabase/shared/validation";
 import { useLocale } from "../../hooks/useLocale";
 import { fanService } from "../../services/fan";
 import { analytics } from "../../services/analytics";
-import { attribution } from "../../services/attribution";
+import { captureAttribution } from "../../services/attribution";
 import { runtime } from "../../config/runtime";
 
 /** The existing capture contract, shared by the invitation and release pages. */
@@ -30,7 +30,9 @@ export function FanCaptureForm({ releaseSlug }: { releaseSlug?: string }) {
   const form = useRef<HTMLFormElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const request = useRef(crypto.randomUUID());
-  const requestAttribution = useRef<ReturnType<typeof attribution>>(undefined);
+  const requestAttribution =
+    useRef<ReturnType<typeof captureAttribution>>(undefined);
+  const requestGrant = useRef<number | undefined>(undefined);
   const requestLocale = useRef(language);
   const busy = useRef(false);
   const signupViewed = useRef(false);
@@ -156,8 +158,15 @@ export function FanCaptureForm({ releaseSlug }: { releaseSlug?: string }) {
     setState("loading");
     setFailure(undefined);
     try {
-      requestAttribution.current ??= attribution();
-      const grant = analytics.measurementGrant();
+      if (!requestAttribution.current) {
+        requestAttribution.current = captureAttribution();
+        requestGrant.current = analytics.measurementGrant();
+      }
+      // Never upgrade a retry after a later grant, or reuse a withdrawn grant.
+      const grant =
+        requestGrant.current === analytics.measurementGrant()
+          ? requestGrant.current
+          : undefined;
       const result = await fanService.capture({
         requestId: request.current,
         email: normalized,

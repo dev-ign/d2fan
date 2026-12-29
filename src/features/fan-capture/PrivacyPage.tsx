@@ -1,6 +1,6 @@
 import { useLocale, text } from "../../hooks/useLocale";
 
-const updated = new Date("2026-12-19T12:00:00Z");
+const updated = new Date("2026-12-28T12:00:00Z");
 
 export function PrivacyPage() {
   const {

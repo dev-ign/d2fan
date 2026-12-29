@@ -78,7 +78,15 @@ export interface AcquisitionTotals {
   acquired: number;
 }
 
+export interface ReleaseCounter {
+  day: string;
+  traffic: TrafficGroup;
+  event: LandingPageEventRequest["event"];
+  platform: LandingPagePlatform | "";
+  n: number;
+}
 export interface StudioLandingPagesReport {
+  aggregate?: { first_day: string | null; rows: ReleaseCounter[] };
   acquisition?: {
     totals: AcquisitionTotals;
     groups: (AcquisitionTotals & {
@@ -112,3 +120,14 @@ export interface StudioLandingPagesReport {
   traffic_truncated: boolean;
   as_of: string;
 }
+
+export const trafficGroups = {
+  "12_uvas_nye_2027": ["intellijend", "paid_social"],
+  instagram_paid: ["instagram", "paid_social"],
+  instagram_organic: ["instagram", "organic_social"],
+  youtube_organic: ["youtube", "organic_social"],
+  referral: ["Referral", "referral"],
+  direct: ["Direct / no referrer", "—"],
+  unknown: ["Unknown", "—"],
+} as const;
+export type TrafficGroup = keyof typeof trafficGroups;

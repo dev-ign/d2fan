@@ -2,6 +2,7 @@ import { runtime } from "../config/runtime";
 import { artist, releases } from "../data/content";
 import type { MusicRelease } from "../domain/types";
 import type { LandingPagePlatform } from "../../supabase/shared/landing-pages";
+import { countActivity, trafficGroup } from "./aggregate";
 import { api } from "./api";
 import {
   landingAnalytics,
@@ -10,7 +11,7 @@ import {
 } from "./landingAnalytics";
 import { metaPixel, streamingEvents, type MetaEvent } from "./metaPixel";
 
-import { syncAttributionStorage } from "./attribution";
+import { forgetHistory, syncAttributionStorage } from "./attribution";
 
 const globalPrivacyControl =
   "globalPrivacyControl" in navigator &&
@@ -18,11 +19,27 @@ const globalPrivacyControl =
 const metaConsentKey = "jona:measurement";
 const contextsKey = "jona:measurementContexts";
 let consent = false;
+let aggregateDefault = false;
+let adsDefault = false;
+const aggregateKey = "jona:releaseCounters";
+let counterChoice: boolean | undefined = false;
+let siteUndecided = false;
+let metaUndecided = false;
+const aggregateAllowed = () =>
+  counterChoice ?? (siteUndecided && aggregateDefault);
+const streamingAllowed = () =>
+  consent || (metaUndecided && adsDefault && !globalPrivacyControl);
 let withdrawals = 0;
 let contexts: string[] = [];
 try {
   consent =
     !globalPrivacyControl && localStorage.getItem(metaConsentKey) === "yes";
+  const counters =
+    localStorage.getItem(aggregateKey) ??
+    localStorage.getItem(landingConsentKey);
+  counterChoice = counters === null ? undefined : counters === "yes";
+  siteUndecided = localStorage.getItem(landingConsentKey) === null;
+  metaUndecided = localStorage.getItem(metaConsentKey) === null;
   contexts = JSON.parse(sessionStorage.getItem(contextsKey) ?? "[]");
 } catch {
   // Tracking stays opt-in when storage is blocked.
@@ -36,6 +53,8 @@ type Page = {
   clickId?: string;
   metaView: boolean;
   firstPartyView: boolean;
+  aggregateView: boolean;
+  group: ReturnType<typeof trafficGroup>;
 };
 let page: Page | undefined;
 
@@ -107,7 +126,17 @@ function trackPageViews() {
     return;
   }
   const { release, language } = current;
-  if (consent && runtime.isProductionSite && runtime.pixelConfigured) {
+  if (release && !current.aggregateView && aggregateAllowed())
+    current.aggregateView = countActivity(
+      release.id,
+      current.group,
+      "release_view",
+    );
+  if (
+    (consent || (release && streamingAllowed())) &&
+    runtime.isProductionSite &&
+    runtime.pixelConfigured
+  ) {
     exposeClickId(current);
     if (safeMetaQuery()) {
       const details = { ...(release && releaseDetails(release)), language };
@@ -144,7 +173,10 @@ function rememberPreference(key: string, value: boolean) {
 }
 
 function setLandingConsent(value: boolean) {
+  siteUndecided = false;
+  const withdrawn = !value && landingAnalytics.allowed();
   landingAnalytics.setConsent(value);
+  if (withdrawn) forgetHistory();
   syncAttributionStorage();
   if (!value && page) page.firstPartyView = false;
   if (value) trackPageViews();
@@ -152,9 +184,28 @@ function setLandingConsent(value: boolean) {
 
 export const analytics = {
   globalPrivacyControl,
+  async loadPolicy() {
+    if (!runtime.isProductionSite || (!siteUndecided && !metaUndecided)) return;
+    try {
+      const response = await fetch("/api/measurement-policy", {
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        cache: "no-store",
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!response.ok) return;
+      const policy = await response.json();
+      aggregateDefault = policy.aggregate === true;
+      adsDefault = policy.streamingAds === true;
+      trackPageViews();
+    } catch {
+      /* Unknown regions require explicit grants. */
+    }
+  },
   allowed: () => consent,
   // Local only. A later opt-in cannot revive an action withdrawn in flight.
   measurementGrant: () => (consent ? withdrawals : undefined),
+  aggregateAllowed,
   landingAllowed: landingAnalytics.allowed,
   hasConsentChoice() {
     try {
@@ -166,9 +217,12 @@ export const analytics = {
       return false;
     }
   },
-  setLandingConsent(value: boolean) {
+  setLandingConsent(value: boolean, counters = value) {
+    counterChoice = counters;
+    rememberPreference(aggregateKey, counters);
     rememberPreference(landingConsentKey, value);
     setLandingConsent(value);
+    if (!value && counters) trackPageViews();
   },
   remember(token: string, grant?: number) {
     // Consent may have changed while the server was processing this action.
@@ -187,6 +241,7 @@ export const analytics = {
     return grant !== undefined && !cancelled;
   },
   async setConsent(value: boolean) {
+    metaUndecided = false;
     value = value && !globalPrivacyControl;
     if (consent && !value) withdrawals++;
     consent = value;
@@ -205,6 +260,7 @@ export const analytics = {
     const path = pathKey(route.pathname);
     const safe = publicPath(path) && safeHash(route.hash);
     if (page?.path !== path) {
+      if (page?.release && !consent && streamingAllowed()) revokeMeta();
       metaPixel.discardPendingEvents();
       page = {
         path,
@@ -213,6 +269,12 @@ export const analytics = {
         language,
         metaView: false,
         firstPartyView: false,
+        aggregateView: false,
+        group: trafficGroup(
+          route.search,
+          release?.id ?? "",
+          page ? "internal" : document.referrer,
+        ),
       };
     }
     page.safe = safe;
@@ -267,14 +329,19 @@ export const analytics = {
       (current.path !== "/" && current.release?.id !== release.id)
     )
       return;
-    if (!runtime.isProductionSite || (!consent && !landingAnalytics.allowed()))
-      return;
+    if (!runtime.isProductionSite) return;
+    if (current.release && aggregateAllowed()) {
+      trackPageViews();
+      countActivity(release.id, current.group, "streaming_click", platform);
+    }
+    const eligible = consent || (current.release && streamingAllowed());
+    if (!eligible && !landingAnalytics.allowed()) return;
     // One interaction ID ties the two Pixel events to the single landing click.
     // Home menu clicks are eligible for ads but are not landing-page sessions.
     const eventId = crypto.randomUUID?.();
     if (current.release)
       recordLanding(release, { event: "streaming_click", platform, eventId });
-    if (!consent || !safeMetaQuery()) return;
+    if (!eligible || !safeMetaQuery()) return;
     const details = {
       ...releaseDetails(release),
       artist: release.artistCredit ?? artist.displayName,
@@ -302,16 +369,34 @@ export const analytics = {
       release,
     );
     const session = recordLanding(release, { event: "preview_start" });
-    if (session)
-      return () =>
-        recordLanding(release, { event: "preview_complete" }, session);
+    const current = activePage();
+    const counted =
+      current?.release?.id === release.id &&
+      aggregateAllowed() &&
+      countActivity(release.id, current.group, "preview_start");
+    if (session || counted) {
+      let completed = false;
+      return () => {
+        if (completed) return;
+        completed = true;
+        if (counted && current === activePage() && aggregateAllowed())
+          countActivity(release.id, current.group, "preview_complete");
+        if (session)
+          recordLanding(release, { event: "preview_complete" }, session);
+      };
+    }
   },
 };
 
 window.addEventListener("storage", (event) => {
+  if (event.key === aggregateKey || event.key === null) {
+    counterChoice = event.newValue === "yes";
+    if (counterChoice) trackPageViews();
+  }
   if (event.key === landingConsentKey || event.key === null)
     setLandingConsent(event.newValue === "yes");
   if (event.key === metaConsentKey || event.key === null) {
+    metaUndecided = false;
     if (consent && event.newValue !== "yes") withdrawals++;
     consent = !globalPrivacyControl && event.newValue === "yes";
     if (consent) trackPageViews();

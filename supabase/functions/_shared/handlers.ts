@@ -34,6 +34,7 @@ import type {
 } from "../../shared/contracts.ts";
 import { wallpaperPackId } from "../../shared/contracts.ts";
 import {
+  trafficGroups,
   landingPageEventTypes,
   landingPagePlatforms,
   sanitizeLandingPageAttribution,
@@ -797,16 +798,36 @@ export async function manageConsent(_req: Request, b: Record<string, unknown>) {
 export async function analyticsEvent(req: Request, b: Record<string, unknown>) {
   if (
     req.headers.get("origin") !== site() ||
-    b.consent !== true ||
     !landingPageEventTypes.some((event) => event === b.event) ||
-    !uuid(b.eventId) ||
-    !uuid(b.sessionId) ||
     typeof b.releaseId !== "string" ||
     !Object.hasOwn(catalog.releaseCampaigns, b.releaseId) ||
     (b.event === "streaming_click"
       ? !landingPagePlatforms.some((platform) => platform === b.platform)
       : b.platform !== undefined)
   )
+    throw new Error("invalid_request");
+  if (b.aggregate === true) {
+    if (
+      typeof b.group !== "string" ||
+      !Object.hasOwn(trafficGroups, b.group) ||
+      (b.group === "12_uvas_nye_2027" && b.releaseId !== "12-uvas") ||
+      Object.keys(b).some(
+        (k) =>
+          !["aggregate", "event", "platform", "group", "releaseId"].includes(k),
+      ) ||
+      /bot|crawler|spider|headless/i.test(req.headers.get("user-agent") ?? "")
+    )
+      throw new Error("invalid_request");
+    await rpc("increment_release_counter", {
+      p_artist: catalog.artistId,
+      p_release: b.releaseId,
+      p_traffic: b.group,
+      p_event: b.event,
+      p_platform: b.platform ?? "",
+    });
+    return { accepted: true };
+  }
+  if (b.consent !== true || !uuid(b.eventId) || !uuid(b.sessionId))
     throw new Error("invalid_request");
   const attribution = sanitizeLandingPageAttribution(b.attribution);
   const { error } = await db()

@@ -104,3 +104,37 @@ test("12 Uvas retains the Intellijend campaign for checkout after query cleanup"
   };
   expect(attribution()).toEqual({ firstTouch: touch, lastTouch: touch });
 });
+
+test("a fresh document cannot infer discovery from the latest campaign without storage", async () => {
+  history.replaceState(
+    null,
+    "",
+    "/?utm_source=instagram&utm_campaign=first-touch",
+  );
+  (await import("./attribution")).attribution();
+  expect(localStorage.getItem("jona:attribution:v1")).toBeNull();
+  vi.resetModules();
+  history.replaceState(
+    null,
+    "",
+    "/music/cafe?utm_source=youtube&utm_campaign=latest",
+  );
+  const next = (await import("./attribution")).captureAttribution();
+  expect(next.lastTouch.utm_source).toBe("youtube");
+  expect(next.firstTouch).toEqual({});
+});
+
+test("only the approved campaign tuple maps to Intellijend", async () => {
+  const { trafficGroup } = await import("./aggregate");
+  const url =
+    "?utm_source=intellijend&utm_medium=paid_social&utm_campaign=12_uvas_nye_2027";
+  expect(trafficGroup(url, "12-uvas", "")).toBe("12_uvas_nye_2027");
+  for (const input of [
+    url + "&utm_source=ig",
+    url.replace("paid_social", "paid"),
+    "?utm_campaign=%ZZ",
+    "?utm_source=" + "a".repeat(80),
+  ])
+    expect(trafficGroup(input, "12-uvas", "")).toBe("unknown");
+  expect(trafficGroup(url, "cafe", "")).toBe("unknown");
+});

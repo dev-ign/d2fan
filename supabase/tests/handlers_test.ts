@@ -1490,3 +1490,55 @@ Deno.test(
     }
   },
 );
+
+Deno.test(
+  "aggregate ingestion accepts only bounded counter dimensions",
+  async () => {
+    const previous = fetch;
+    const request = new Request(
+      "http://localhost:54321/functions/v1/analytics-event",
+      { headers: { origin: "http://localhost:5173" } },
+    );
+    const click = {
+      aggregate: true,
+      releaseId: "12-uvas",
+      group: "12_uvas_nye_2027",
+      event: "streaming_click",
+      platform: "spotify",
+    };
+    let writes = 0;
+    try {
+      globalThis.fetch = async (input, init) => {
+        assert(
+          new URL(String(input)).pathname ===
+            "/rest/v1/rpc/increment_release_counter",
+        );
+        const body = JSON.parse(String(init?.body));
+        assert(
+          body.p_platform === "spotify" &&
+            body.p_traffic === click.group &&
+            Object.keys(body).length === 5,
+        );
+        writes++;
+        return Response.json(null);
+      };
+      for (const bad of [
+        { platform: "x" },
+        { releaseId: "not-in-catalog" },
+        { releaseId: "cafe" },
+        { group: "arbitrary" },
+        { sessionId: crypto.randomUUID() },
+        { fbclid: "private" },
+        { event: "purchase" },
+      ])
+        await rejects(
+          () => analyticsEvent(request, { ...click, ...bad }),
+          "invalid_request",
+        );
+      await analyticsEvent(request, click);
+      assert(writes === 1);
+    } finally {
+      globalThis.fetch = previous;
+    }
+  },
+);
