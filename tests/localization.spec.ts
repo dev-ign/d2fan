@@ -532,6 +532,12 @@ test("fresh campaign visitors reach streaming links before privacy choices", asy
     });
   };
   await expect(links).toHaveCount(5);
+  const notice = page.locator(".release-measurement");
+  await expect(notice.getByRole("link")).toHaveAttribute("href", "/privacy");
+  await notice.getByRole("button").click();
+  await expect(page.locator(".privacy-settings")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".privacy-settings")).not.toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => true));
   for (const [width, height] of [
     [375, 667],

@@ -31,9 +31,11 @@ import { ReleaseShare } from "./ReleaseShare";
 export function ReleasePage({
   serverTime,
   privacyNotice,
+  openPrivacy,
 }: {
   serverTime?: number;
   privacyNotice?: ReactNode;
+  openPrivacy: () => void;
 }) {
   const { t, locale } = useLocale();
   const { slug } = useParams();
@@ -175,6 +177,12 @@ export function ReleasePage({
           </div>
           <div className="release-page-copy">
             <div className="release-listening">
+              <div className="release-measurement">
+                <Link to="/privacy">{t.privacy.adNotice}</Link>
+                <button type="button" onClick={openPrivacy}>
+                  {t.privacy.adChoices}
+                </button>
+              </div>
               <StreamingLinks release={release} />
               {release.campaignId && (
                 <ReleaseShare
