@@ -132,11 +132,7 @@ function trackPageViews() {
       current.group,
       "release_view",
     );
-  if (
-    (consent || (release && streamingAllowed())) &&
-    runtime.isProductionSite &&
-    runtime.pixelConfigured
-  ) {
+  if (consent && runtime.isProductionSite && runtime.pixelConfigured) {
     exposeClickId(current);
     if (safeMetaQuery()) {
       const details = { ...(release && releaseDetails(release)), language };
@@ -187,13 +183,17 @@ export const analytics = {
   async loadPolicy() {
     if (!runtime.isProductionSite || (!siteUndecided && !metaUndecided)) return;
     try {
-      const response = await fetch("/api/measurement-policy", {
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-        cache: "no-store",
-        signal: AbortSignal.timeout(4000),
-      });
-      if (!response.ok) return;
+      const early = (
+        window as Window & { releasePolicy?: Promise<Response | null> }
+      ).releasePolicy;
+      const response = await (early ??
+        fetch("/api/measurement-policy", {
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          cache: "no-store",
+          signal: AbortSignal.timeout(4000),
+        }));
+      if (!response?.ok) return;
       const policy = await response.json();
       aggregateDefault = policy.aggregate === true;
       adsDefault = policy.streamingAds === true;
@@ -341,7 +341,9 @@ export const analytics = {
     const eventId = crypto.randomUUID?.();
     if (current.release)
       recordLanding(release, { event: "streaming_click", platform, eventId });
-    if (!eligible || !safeMetaQuery()) return;
+    if (!eligible) return;
+    if (!consent) exposeClickId(current);
+    if (!safeMetaQuery()) return;
     const details = {
       ...releaseDetails(release),
       artist: release.artistCredit ?? artist.displayName,
@@ -349,11 +351,12 @@ export const analytics = {
       placement: current.path === "/" ? "home" : "release_page",
       language: current.language,
     };
-    metaPixel.track("ViewContent", details, eventId);
+    metaPixel.track("ViewContent", details, eventId, consent);
     metaPixel.track(
       streamingEvents[platform],
       details,
       eventId && eventId + ":" + platform,
+      consent,
     );
   },
   previewStarted(release: MusicRelease, pathname: string, language: string) {

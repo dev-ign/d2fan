@@ -105,7 +105,23 @@ export default defineConfig({
                 return `<${tag} ${attributes} data-release-meta>`;
               })
               .join("\n");
+            // Begin the anonymous policy request before the release bundle loads.
+            const policy = fileName.startsWith("music/")
+              ? `<script>
+              try {
+                if (location.origin === "https://jonaferreira.com" &&
+                  (localStorage.getItem("jona:measurement") === null ||
+                   localStorage.getItem("jona:landingMeasurement") === null)) {
+                  window.releasePolicy = fetch("/api/measurement-policy", {
+                    credentials: "omit", referrerPolicy: "no-referrer",
+                    cache: "no-store", signal: AbortSignal.timeout(4000)
+                  }).catch(() => null);
+                }
+              } catch {}
+              </script>`
+              : "";
             const source = document.source
+              .replace("</head>", () => policy + "</head>")
               .replace(
                 /<title>.*?<\/title>/,
                 () => `<title>${escapeHtml(title)}</title>`,

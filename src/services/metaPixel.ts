@@ -125,14 +125,20 @@ export const metaPixel = {
     }
     return false;
   },
-  track(event: MetaEvent, data: Record<string, MetaValue>, id?: string) {
+  track(
+    event: MetaEvent,
+    data: Record<string, MetaValue>,
+    id?: string,
+    explicitConsent = true,
+  ) {
     if (!runtime.isProductionSite || !runtime.pixelConfigured || scriptFailed)
       return false;
     try {
       const fbq = window.fbq ?? createQueue();
       if (!fbq.callMethod && !Array.isArray(fbq.queue)) return false;
       if (!active) {
-        fbq("consent", "grant");
+        // A policy-eligible tap is not a listener consent decision.
+        if (explicitConsent) fbq("consent", "grant");
         active = true;
       }
       if (!initRequested) {

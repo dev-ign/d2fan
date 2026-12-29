@@ -138,7 +138,7 @@ function AppShell() {
       document.head.append(node);
     }
   }, [release, serverTime, locale, privacyRoute, t.meta, t.privacy]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     void analytics.loadPolicy();
   }, []);
   useLayoutEffect(() => {
