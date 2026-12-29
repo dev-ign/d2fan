@@ -48,25 +48,39 @@ export function countActivity(
   event: LandingPageEventRequest["event"],
   platform?: LandingPageEventRequest["platform"],
 ) {
+  return sendActivity({ aggregate: true, releaseId, group, event, platform });
+}
+
+// No cookies, referrers, persistent retries on handoff.
+export function sendActivity(body: object, signal?: AbortSignal) {
   if (!runtime.isProductionSite || !runtime.api) return false;
   try {
-    void fetch(runtime.api + "/analytics-event", {
-      method: "POST",
-      keepalive: true,
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: runtime.publishableKey,
-      },
-      body: JSON.stringify({
-        aggregate: true,
-        releaseId,
-        group,
-        event,
-        platform,
-      }),
-    }).catch(() => {});
+    const send = () =>
+      fetch(runtime.api + "/analytics-event", {
+        method: "POST",
+        keepalive: true,
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: runtime.publishableKey,
+        },
+        signal,
+        body: JSON.stringify(body),
+      });
+    // Only ID-protected conversions may retry. Never replay an aggregate count.
+    void send()
+      .then(
+        (response) => {
+          if (signal && !signal.aborted && response.status === 503)
+            return send();
+        },
+        () => {
+          if (signal && !signal.aborted) return send();
+        },
+      )
+      .catch(() => {});
+
     return true;
   } catch {
     return false;

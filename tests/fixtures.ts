@@ -11,7 +11,9 @@ export async function rejectOptionalTracking(page: Page) {
   );
   if (!rejected) {
     await banner
-      .getByRole("button", { name: /^(Essential only|Solo lo esencial)$/ })
+      .getByRole("button", {
+        name: /^(Essential only|Solo lo esencial|Opt out|Desactivar seguimiento)$/,
+      })
       .click();
   }
   await expect(banner).toBeHidden();

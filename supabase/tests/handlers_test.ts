@@ -1542,3 +1542,159 @@ Deno.test(
     }
   },
 );
+
+Deno.test(
+  "Streaming ViewContent checks eligibility, deduplicates and retries the identical test event",
+  async () => {
+    const original = globalThis.fetch;
+    const settings = {
+      META_API_VERSION: "v25.0",
+      META_PIXEL_ID: "377343805203301",
+      META_TEST_EVENT_CODE: "TEST_LOCAL",
+      META_CAPI_ACCESS_TOKEN: "fixture",
+      STREAMING_POLICY_SECRET: secret,
+    };
+    const previous = Object.keys(settings).map(
+      (k) => [k, Deno.env.get(k)] as const,
+    );
+    const request = new Request("http://localhost:5173", {
+      headers: {
+        origin: "http://localhost:5173",
+        "user-agent": "Mobile Safari",
+        "x-forwarded-for": "192.0.2.1",
+      },
+    });
+    const iat = Math.floor(Date.now() / 1000);
+    const click = {
+      event: "streaming_click",
+      releaseId: "12-uvas",
+      placement: "release_page",
+      platform: "spotify",
+      language: "es",
+      eventId: crypto.randomUUID(),
+      measurement: await signToken(
+        {
+          scope: "streaming",
+          artist: "jona-ferreira",
+          sub: "release_page",
+          iat,
+          exp: iat + 60,
+        },
+        secret,
+      ),
+    };
+    const sent: string[] = [];
+    const keys = new Map<string, string>();
+    let outage = false;
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    try {
+      for (const [k, v] of Object.entries(settings)) Deno.env.set(k, v);
+      globalThis.fetch = async (input, init) => {
+        if (String(input).endsWith("/rpc/streaming_delivery")) {
+          const { p_key, p_sent, p_lease } = JSON.parse(String(init?.body));
+          if (p_lease) {
+            if (p_sent) keys.set(p_key, "sent");
+            else keys.delete(p_key);
+            return Response.json("finished");
+          }
+          if (keys.has(p_key)) return Response.json(keys.get(p_key));
+          keys.set(p_key, "busy");
+          return Response.json(new Date().toISOString());
+        }
+        assert(
+          String(input) ===
+            "https://graph.facebook.com/v25.0/377343805203301/events",
+        );
+        sent.push(String(init?.body));
+        if (sent.length === 1) {
+          started.resolve();
+          await resume.promise;
+        }
+        return outage || sent.length === 1
+          ? new Response(null, { status: 503 })
+          : Response.json({ events_received: 1 });
+      };
+      await rejects(
+        () => analyticsEvent(request, { ...click, measurement: "forged" }),
+        "unauthorized",
+      );
+      await rejects(
+        () => analyticsEvent(request, { ...click, placement: "home" }),
+        "unauthorized",
+      );
+      await rejects(
+        () => analyticsEvent(request, { ...click, platform: "other" }),
+        "invalid_request",
+      );
+      request.headers.set("sec-gpc", "1");
+      await rejects(
+        () => analyticsEvent(request, { ...click, measurement: "explicit" }),
+        "invalid_request",
+      );
+      request.headers.delete("sec-gpc");
+      assert(keys.size === 0);
+      request.headers.set("x-forwarded-for", "198.51.100.99, 192.0.2.1");
+      request.headers.set("cf-connecting-ip", "198.51.100.99");
+      const first = analyticsEvent(request, click);
+      await Promise.race([started.promise, first]);
+      await rejects(() => analyticsEvent(request, click), "delivery_pending");
+      resume.resolve();
+      await first;
+      await analyticsEvent(request, click);
+      assert(sent.length === 2 && sent[0] === sent[1]);
+      const {
+        data: [event],
+        test_event_code,
+      } = JSON.parse(sent[0]);
+      assert(
+        test_event_code === "TEST_LOCAL" &&
+          event.event_name === "ViewContent" &&
+          event.event_id === click.eventId &&
+          event.custom_data.platform === click.platform &&
+          event.event_source_url.endsWith("/music/12-uvas") &&
+          !event.user_data.em &&
+          !("client_ip_address" in event.user_data),
+      );
+      await analyticsEvent(request, {
+        ...click,
+        eventId: crypto.randomUUID(),
+        measurement: "explicit",
+        placement: "home",
+      });
+      assert(
+        JSON.parse(sent[2]).data[0].event_source_url ===
+          "http://localhost:5173/",
+      );
+      const retry = { ...click, eventId: crypto.randomUUID() };
+      outage = true;
+      await rejects(() => analyticsEvent(request, retry), "delivery_failed");
+      outage = false;
+      await analyticsEvent(request, retry);
+      assert(
+        sent.slice(3).length === 3 &&
+          sent
+            .slice(3)
+            .every(
+              (body) => JSON.parse(body).data[0].event_id === retry.eventId,
+            ),
+      );
+      const controller = new AbortController();
+      controller.abort();
+      await rejects(
+        () =>
+          analyticsEvent(new Request(request, { signal: controller.signal }), {
+            ...click,
+            eventId: crypto.randomUUID(),
+          }),
+        "delivery_failed",
+      );
+      assert(sent.slice(3).length === 3);
+    } finally {
+      globalThis.fetch = original;
+      for (const [k, v] of previous)
+        if (v === undefined) Deno.env.delete(k);
+        else Deno.env.set(k, v);
+    }
+  },
+);

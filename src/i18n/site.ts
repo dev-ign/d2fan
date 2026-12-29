@@ -248,7 +248,10 @@ export const english = {
     title: "Privacy Policy",
     description:
       "How Jona Ferreira uses your information and how to manage your privacy choices.",
-    effective: "Updated {date}. Effective when published.",
+    optOut: "Opt out",
+    preferences: "Privacy preferences",
+    effective:
+      "Updated {date}. Effective when published. We post changes here with the date they take effect.",
     operator:
       "Jona Ferreira operates jonaferreira.com. This policy covers how the site handles your information when you listen, join La Cultura, request access or support the artist.",
     signupTitle: "Signups, rewards and email",
@@ -259,7 +262,7 @@ export const english = {
       "When checkout is available, Stripe handles payment details and collects your email for guest contributions. We keep the transaction references, amount and status needed to confirm and reconcile contributions. For Vault purchases, we keep the purchase, contact and access records needed to deliver downloads and help you recover access. Supabase stores site records and hosts private files. The site verifies access before issuing temporary links to those files.",
     measurementTitle: "Browser settings and measurement",
     measurement:
-      "Where permitted, we automatically count daily release views, previews and link clicks by service and campaign without storing visitor IDs in the counts. Meta Pixel may also measure release views and streaming clicks automatically using cookies where permitted. Choose Essential only to stop both. The site remembers your language and measurement choices in your browser. With site analytics enabled, it also keeps campaign labels and the release page you arrived on for up to 30 days. If you sign up, we use those details to understand which releases and campaigns bring people to La Cultura. Music links take you to services with their own privacy policies.",
+      "To prevent abuse, we use a salted hash of your IP address for rate limits, separate from the counts. Expired keys are scheduled for deletion every five minutes. Where permitted, we automatically count daily release views, previews and link clicks by service and campaign without storing visitor IDs in the counts. Where permitted, Meta Pixel may automatically measure streaming clicks using cookies and an ad click ID. For eligible clicks, our server also sends Meta the release, service, language, page, time, event ID, browser information and any ad click ID to measure the same action. Meta and other third parties can use pixels and cookies to collect information here and across the web to measure, target and deliver ads. Choose Essential only to stop both. The site remembers your language and measurement choices in your browser. With site analytics enabled, it also keeps campaign labels and the release page you arrived on for up to 30 days. If you sign up, we use those details to understand which releases and campaigns bring people to La Cultura. Music links take you to services with their own privacy policies.",
     metaMeasurement:
       "If you allow campaign measurement with Meta, Meta Pixel can use cookies and an ad click identifier to measure page views, streaming link clicks, preview starts, signups and wallpaper download clicks. For eligible signups, checkouts, purchases and Vault unlocks, our server may also send Meta the event, time, page, event ID and, where applicable, the amount and currency through the Conversions API. We include your browser’s user agent (browser and device information) and a hash of your email address after trimming spaces and converting it to lowercase. Meta can use this hash to match your activity to an account.",
     metaChoices:
@@ -276,14 +279,14 @@ export const english = {
     counterHelp:
       "Counts views, previews and link clicks by campaign without a visitor ID.",
     shortNotice:
-      "Where permitted, we count activity and use Meta for ads. Choose what to allow below.",
+      "We use cookies and share activity with Meta to measure our music ads.",
     gpc: "Global Privacy Control is on. Meta ad measurement is off.",
     bannerTitle: "Your privacy choices",
     settings: "Privacy settings",
     essentialOnly: "Essential only",
     allowOptional: "Allow optional",
     optional:
-      "Listening works with any choice. Where permitted, counts and Meta measurement of release views and music clicks may start automatically. Save with Meta unchecked to stop it.",
+      "Listening works with any choice. Where permitted, site counts and Meta measurement of music clicks may start automatically. Save with Meta unchecked to stop it.",
     essential: "Essential storage",
     essentialHelp:
       "Keeps the site working and remembers your preferences. Always active.",
@@ -621,7 +624,10 @@ export const spanish: SiteMessages = {
     title: "Política de privacidad",
     description:
       "Cómo Jona Ferreira usa tu información y cómo gestionar tus opciones de privacidad.",
-    effective: "Actualizada el {date}. En vigor a partir de su publicación.",
+    optOut: "Desactivar seguimiento",
+    preferences: "Preferencias de privacidad",
+    effective:
+      "Actualizada el {date}. En vigor a partir de su publicación. Publicamos aquí los cambios con su fecha de entrada en vigor.",
     operator:
       "Jona Ferreira opera jonaferreira.com. Esta política explica cómo el sitio usa tu información cuando escuchas música, te unes a La Cultura, solicitas acceso o apoyas al artista.",
     signupTitle: "Registro, recompensas y correo",
@@ -632,7 +638,7 @@ export const spanish: SiteMessages = {
       "Cuando los pagos están disponibles, Stripe gestiona los datos de pago y recopila tu correo para los aportes como invitado. Guardamos las referencias, el importe y el estado de la transacción para confirmar y conciliar los aportes. Para las compras en Vault, guardamos los datos de compra, contacto y acceso necesarios para entregar descargas y ayudarte a recuperar el acceso. Supabase guarda los registros del sitio y aloja archivos privados. El sitio verifica tu acceso antes de generar enlaces temporales a esos archivos.",
     measurementTitle: "Preferencias del navegador y medición",
     measurement:
-      "Donde se permite, contamos automáticamente visitas, adelantos y clics diarios por servicio y campaña sin guardar identificadores de visitantes en los recuentos. El píxel de Meta también puede medir visitas y clics de música automáticamente con cookies donde se permite. Puedes desactivar ambos en los ajustes de privacidad. El sitio recuerda tu idioma y tus preferencias de medición en el navegador. Si permites las estadísticas del sitio, también guarda durante un máximo de 30 días las etiquetas de campaña y la página del lanzamiento por la que llegaste. Si te registras, usamos esos datos para entender qué lanzamientos y campañas traen gente a La Cultura. Los enlaces de música te llevan a servicios con sus propias políticas de privacidad.",
+      "Para evitar abusos, limitamos las solicitudes con un hash con sal de tu dirección IP, separado de los recuentos. Programamos la eliminación de claves vencidas cada cinco minutos. Donde se permite, contamos automáticamente visitas, adelantos y clics diarios por servicio y campaña sin guardar identificadores de visitantes en los recuentos. Donde se permite, el píxel de Meta puede medir automáticamente los clics de música con cookies y un identificador de clic en el anuncio. Para esos clics, nuestro servidor también envía a Meta el lanzamiento, servicio, idioma, página, hora, identificador del evento, datos del navegador y el identificador del clic publicitario si existe para medir la misma acción. Meta y otros terceros pueden usar píxeles y cookies para recopilar información aquí y en otros sitios web para medir, dirigir y mostrar anuncios. Puedes desactivar ambos en los ajustes de privacidad. El sitio recuerda tu idioma y tus preferencias de medición en el navegador. Si permites las estadísticas del sitio, también guarda durante un máximo de 30 días las etiquetas de campaña y la página del lanzamiento por la que llegaste. Si te registras, usamos esos datos para entender qué lanzamientos y campañas traen gente a La Cultura. Los enlaces de música te llevan a servicios con sus propias políticas de privacidad.",
     metaMeasurement:
       "Si permites la medición de campañas con Meta, el píxel de Meta puede usar cookies y un identificador de clic en anuncios para medir visitas, clics en enlaces de música, inicios de adelantos, registros y clics para descargar fondos de pantalla. En determinados registros, inicios de pago, compras y desbloqueos de Vault, nuestro servidor también puede enviar a Meta el evento, la hora, la página, el identificador del evento y, cuando corresponda, el importe y la moneda mediante la API de conversiones. Incluimos el agente de usuario (datos del navegador y del dispositivo) y un código hash de tu correo electrónico que generamos tras quitar los espacios de los extremos y convertirlo a minúsculas. Meta puede usar ese código para asociar tu actividad a una cuenta.",
     metaChoices:
@@ -649,14 +655,14 @@ export const spanish: SiteMessages = {
     counterHelp:
       "Cuenta visitas, adelantos y clics por campaña sin identificar al visitante.",
     shortNotice:
-      "Donde se permite, contamos la actividad y usamos Meta para anuncios. Elige qué permitir.",
+      "Usamos cookies y compartimos actividad con Meta para medir nuestros anuncios de música.",
     gpc: "Global Privacy Control está activo. La medición con Meta está desactivada.",
     bannerTitle: "Tus opciones de privacidad",
     settings: "Ajustes de privacidad",
     essentialOnly: "Solo lo esencial",
     allowOptional: "Permitir lo opcional",
     optional:
-      "Siempre puedes escuchar. Donde se permite, los recuentos y la medición de visitas y clics con Meta pueden empezar automáticamente. Guarda sin marcar Meta para detenerla.",
+      "Siempre puedes escuchar. Donde se permite, los recuentos del sitio y la medición de clics con Meta pueden empezar automáticamente. Guarda sin marcar Meta para detenerla.",
     essential: "Almacenamiento esencial",
     essentialHelp:
       "Mantiene el sitio en funcionamiento y recuerda tus preferencias. Siempre activo.",

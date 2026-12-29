@@ -20,6 +20,52 @@ for (const name of (await readdir(migrationDirectory))
     migration.replace("create extension if not exists pgcrypto;", ""),
   );
 }
+const delivery = async (lease = null, sent = false) =>
+  (
+    await db.query(
+      "select public.streaming_delivery(repeat('a',64),$1,$2) as result",
+      [lease, sent],
+    )
+  ).rows[0].result;
+const firstLease = await delivery();
+assert.equal(await delivery(), "busy");
+assert.equal(await delivery(firstLease), "finished");
+const nextLease = await delivery();
+assert.equal(await delivery(firstLease, true), "stale");
+assert.equal(await delivery(nextLease, true), "finished");
+assert.equal(await delivery(), "sent");
+for (const role of ["anon", "authenticated", "service_role"])
+  assert.equal(
+    (
+      await db.query(
+        "select has_function_privilege($1,'public.streaming_delivery(text,timestamptz,boolean)','execute') as ok",
+        [role],
+      )
+    ).rows[0].ok,
+    role === "service_role",
+  );
+// Cleanup must preserve active abuse protection and stay owner-only.
+await db.exec(`insert into public.rate_limits values
+  ('expired', 12, now() - interval '8 days'),
+  ('renewed', 12, now() - interval '1 minute')`);
+const checkRate = async () =>
+  (await db.query("select public.check_rate('renewed', 1) as ok")).rows[0].ok;
+assert.equal(await checkRate(), true);
+for (const expected of [1, 0]) {
+  const result = await db.query(
+    "select public.purge_expired_rate_limits()::int as removed",
+  );
+  assert.equal(result.rows[0].removed, expected);
+}
+assert.equal(await checkRate(), false);
+for (const role of ["anon", "authenticated", "service_role"]) {
+  const access = await db.query(
+    "select has_function_privilege($1, 'public.purge_expired_rate_limits()', 'execute') as allowed",
+    [role],
+  );
+  assert.equal(access.rows[0].allowed, false);
+}
+
 const artist = "jona-ferreira";
 const request = crypto.randomUUID();
 const capture = (fingerprint = "fingerprint") =>
