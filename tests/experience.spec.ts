@@ -250,7 +250,7 @@ test("SayYouLuvMe landing shares the campaign and preserves optional signup cons
   expect(capture).toMatchObject({
     emailMarketing: false,
     analyticsConsent: false,
-    firstTouch: attribution,
+    firstTouch: {},
     lastTouch: attribution,
   });
   expect(capture).not.toHaveProperty("firstTouch.email");

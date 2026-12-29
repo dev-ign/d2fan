@@ -104,3 +104,22 @@ test("12 Uvas retains the Intellijend campaign for checkout after query cleanup"
   };
   expect(attribution()).toEqual({ firstTouch: touch, lastTouch: touch });
 });
+
+test("a fresh document cannot infer discovery from the latest campaign without storage", async () => {
+  history.replaceState(
+    null,
+    "",
+    "/?utm_source=instagram&utm_campaign=first-touch",
+  );
+  (await import("./attribution")).attribution();
+  expect(localStorage.getItem("jona:attribution:v1")).toBeNull();
+  vi.resetModules();
+  history.replaceState(
+    null,
+    "",
+    "/music/cafe?utm_source=youtube&utm_campaign=latest",
+  );
+  const next = (await import("./attribution")).captureAttribution();
+  expect(next.lastTouch.utm_source).toBe("youtube");
+  expect(next.firstTouch).toEqual({});
+});

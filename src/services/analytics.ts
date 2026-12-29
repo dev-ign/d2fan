@@ -10,7 +10,7 @@ import {
 } from "./landingAnalytics";
 import { metaPixel, streamingEvents, type MetaEvent } from "./metaPixel";
 
-import { syncAttributionStorage } from "./attribution";
+import { forgetHistory, syncAttributionStorage } from "./attribution";
 
 const globalPrivacyControl =
   "globalPrivacyControl" in navigator &&
@@ -144,7 +144,9 @@ function rememberPreference(key: string, value: boolean) {
 }
 
 function setLandingConsent(value: boolean) {
+  const withdrawn = !value && landingAnalytics.allowed();
   landingAnalytics.setConsent(value);
+  if (withdrawn) forgetHistory();
   syncAttributionStorage();
   if (!value && page) page.firstPartyView = false;
   if (value) trackPageViews();

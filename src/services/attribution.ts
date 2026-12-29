@@ -69,3 +69,23 @@ export function attribution() {
   syncAttributionStorage();
   return { firstTouch: memory.first, lastTouch: memory.last };
 }
+
+// Checkout retains its existing entry context. For signup, a lone document
+// entry without history isn't evidence of the original discovery campaign.
+export function captureAttribution() {
+  const { firstTouch, lastTouch } = attribution();
+  return {
+    firstTouch:
+      landingAnalytics.allowed() ||
+      firstTouch.landing_path !== lastTouch.landing_path ||
+      campaignParameters.some((field) => firstTouch[field] !== lastTouch[field])
+        ? firstTouch
+        : {},
+    lastTouch,
+  };
+}
+
+export function forgetHistory() {
+  memory = undefined;
+  syncAttributionStorage();
+}
